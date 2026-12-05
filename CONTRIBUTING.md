@@ -5,7 +5,7 @@ pull request makes it better for the next person.
 
 Ways to help, from easiest to hardest:
 
-- **Try it on your hardware.** Boot the [live ISO](https://airux-os.pages.dev/download/) from a USB stick
+- **Try it on your hardware.** Boot the [live ISO](https://bytedock.pages.dev/download/) from a USB stick
   ([guide](docs/USB.md)) and tell us what worked and what didn't. Real-hardware results are the thing
   AIRUX needs most (see the Roadmap in the [README](README.md#%EF%B8%8F-roadmap)).
 - **Report a bug** or **suggest a feature** with the [issue forms](https://github.com/Absurd28/AIRUX_OS/issues/new/choose).
