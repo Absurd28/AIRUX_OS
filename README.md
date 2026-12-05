@@ -431,6 +431,10 @@ scripts/ci_lint.sh
 New tools must declare their risks so the permission broker can protect users, and must come with
 tests.
 
+The full guide (setting up, reporting a bug well, sending a pull request) is in
+**[CONTRIBUTING.md](CONTRIBUTING.md)**. Report security problems privately, as described in
+[SECURITY.md](SECURITY.md).
+
 ## 📄 License
 
 AIRUX's own code is released under the **[MIT License](LICENSE)**. Bundled third-party components

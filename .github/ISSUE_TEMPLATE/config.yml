@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Absurd28/AIRUX_OS/security/advisories/new
+    about: Please report security problems privately here, not in a public issue.
+  - name: Contribute and get featured on ByteDock
+    url: https://bytedock.pages.dev/contribute/
+    about: How to help with AIRUX, AIROX Connect and Phagos, and how contributors are featured.
+  - name: How to contribute (CONTRIBUTING.md)
+    url: https://github.com/Absurd28/AIRUX_OS/blob/main/CONTRIBUTING.md
+    about: Building, running the tests, and sending a pull request.

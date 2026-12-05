@@ -1,0 +1,51 @@
+name: Feature request
+description: An idea for AIRUX, AIRA or one of the built-in apps.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Please check the [Roadmap](https://github.com/Absurd28/AIRUX_OS#%EF%B8%8F-roadmap) and the [existing issues](https://github.com/Absurd28/AIRUX_OS/issues) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+      description: For AIRA, an example of what you would say and what she should do helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Other ways to get there, or how you work around it now.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - AIRA (assistant, agents, tools)
+        - Voice (speech in or out)
+        - Memory, reminders, briefing
+        - Desktop and built-in apps
+        - AIROX Code
+        - NEOX browser or NEOX VPN
+        - Phagos antivirus
+        - AIRUX Drivers or Task Manager
+        - Installer and ISO
+        - Docs
+        - Something else
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to work on it?
+      options:
+        - label: I would like to send a pull request for this

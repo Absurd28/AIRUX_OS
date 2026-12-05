@@ -1,0 +1,81 @@
+name: Bug report
+description: Something in AIRUX or AIRA does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check [KNOWN_ISSUES.md](https://github.com/Absurd28/AIRUX_OS/blob/main/KNOWN_ISSUES.md) and the [existing issues](https://github.com/Absurd28/AIRUX_OS/issues) first.
+        **Security problems do not go here:** see [SECURITY.md](https://github.com/Absurd28/AIRUX_OS/blob/main/SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: A short description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: From boot or login, one step per line. For AIRA, quote what you said or typed.
+      placeholder: |
+        1. Boot the live ISO
+        2. Press Ctrl+Space and say "..."
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: The exact error text or AIRA's reply. Screenshots help.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: How are you running AIRUX?
+      options:
+        - Live ISO from USB, real hardware
+        - Installed to disk, real hardware
+        - Virtual machine (QEMU, VirtualBox, VMware, ...)
+        - AIRA packages on my own Debian 13 (Option B)
+        - Built from source (development setup)
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: Version
+      description: Output of `cat /etc/os-release` and `dpkg -s aira | grep Version`, or the commit you built.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware
+      description: Laptop or PC model, CPU, RAM, GPU (and VRAM). AIRUX Drivers can save a hardware report you can attach.
+      placeholder: ThinkPad T14 Gen 3, Ryzen 7 PRO 6850U, 32 GB RAM, integrated Radeon 680M
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        For example `journalctl -b -u aira-llm -u aira-stt -u aira-embed` or `journalctl --user -b -u aira-reminderd`.
+        **Read them first and remove anything private** (file names, commands, things you said to AIRA).
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Does it happen every time? Did it work before? Any workaround?
