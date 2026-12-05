@@ -18,10 +18,10 @@
 [Screenshots](#-screenshots) ·
 [Phone app](#-airox-connect-airux-on-your-phone) ·
 [Installation](#-installation-guide) ·
-[Build from source](#-build-from-source) ·
+[Build from source](#%EF%B8%8F-build-from-source) ·
 [Architecture](#-architecture) ·
 [Evaluation](#-evaluation) ·
-[Roadmap](#-roadmap)
+[Roadmap](#%EF%B8%8F-roadmap)
 
 </div>
 
@@ -144,7 +144,7 @@ The model tier is picked automatically from total memory (RAM plus VRAM):
 > **Download AIRUX 0.1** from the website, [airux-os.pages.dev](https://airux-os.pages.dev/download/)
 > (the 4.66 GB ISO is hosted on [SourceForge](https://sourceforge.net/projects/airux/files/0.1/),
 > as GitHub limits release files to 2 GB). Or build it yourself with
-> [Build from source](#-build-from-source).
+> [Build from source](#%EF%B8%8F-build-from-source).
 
 ### Step 1: Check the ISO
 
@@ -235,7 +235,7 @@ The phone app is **AIROX Connect**: source, screenshots and build steps are at
 
 ### Option B: Add AIRA to an existing Debian 13 system
 
-If you already run Debian 13 (trixie), build the two packages ([Build from source](#-build-from-source),
+If you already run Debian 13 (trixie), build the two packages ([Build from source](#%EF%B8%8F-build-from-source),
 steps 1–5), then:
 
 ```bash
