@@ -58,8 +58,8 @@ class Companion:
             except LLMError as exc:
                 events.append(f"companion: model unavailable ({exc})")
                 break
-            problems = guard.check_reply(text, ev)
-            if guard.claims_done(text):   # chat runs no tools, so nothing can have been done
+            problems = guard.check_reply(text, ev) if guard.on(7) else []
+            if guard.on(6) and guard.claims_done(text):   # chat runs no tools, so nothing can have been done
                 problems.append("claims an action, but small talk runs no tools")
             if text and not problems:
                 return text, events

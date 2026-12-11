@@ -197,7 +197,9 @@ class Orchestrator:
     def _handle(self, command: str) -> Turn:
         turn = Turn(command)
         # layer 3 in code: questions about things no tool can see never reach a model to be guessed at
-        topic = guard.uncovered_topic(command)
+        if guard.layers_off():
+            turn.notes.append(f"EVALUATION: grounding layers off {sorted(guard.layers_off())}")
+        topic = guard.uncovered_topic(command) if guard.on(3) else None
         if topic:
             turn.kind = "unsupported"
             phrase, public = guard.topic_phrase(topic)

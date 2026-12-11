@@ -118,6 +118,10 @@ class SubAgent:
     def propose(self, messages: list[dict], seed: int | None = None, temperature: float = 0.0,
                 schema: dict | None = None) -> dict:
         """One constrained model step (no execution)."""
+        if not guard.on(1):
+            # evaluation only: no grammar; the text is parsed as best we can (the broker still validates)
+            c = self.llm.chat(messages, None, slot=self.slot, temperature=temperature, max_tokens=800, seed=seed)
+            return parse_free_step(c.content)
         c = self.llm.chat(messages, schema or self.schema, slot=self.slot, temperature=temperature,
                           max_tokens=800, seed=seed)
         return c.data or {}
@@ -151,13 +155,13 @@ class SubAgent:
                 t = self.registry.get(tool)
                 if t is not None:
                     # layer 2: entity check
-                    missing = guard.missing_entities(t, args)
+                    missing = guard.missing_entities(t, args) if guard.on(2) else []
                     if missing:
                         out.steps.append(Step(tool, args, "blocked: missing " + ", ".join(f"{k} {v}" for k, v in missing)))
                         out.guard_events.append(f"L2 blocked {tool}: missing {missing}")
                         return self._ask(out, guard.entity_question(missing))
                     # layer 5: agreement on risky calls
-                    if t.needs_confirmation(args):
+                    if t.needs_confirmation(args) and guard.on(5):
                         samples = [step] + [self.propose(messages, seed=1000 + i, temperature=0.7)
                                             for i in range(AGREEMENT_SAMPLES - 1)]
                         chosen = guard.agree(samples)
@@ -169,7 +173,7 @@ class SubAgent:
                                              + "; ".join(opts) + ". Which one do you mean")
                         tool, args = chosen["tool"], chosen["args"]
                         t = self.registry.get(tool)
-                        missing = guard.missing_entities(t, args) if t else []
+                        missing = guard.missing_entities(t, args) if t and guard.on(2) else []
                         if missing:
                             out.steps.append(Step(tool, args, "blocked: missing entity"))
                             return self._ask(out, guard.entity_question(missing))
@@ -190,7 +194,7 @@ class SubAgent:
                 out.steps.append(s)
                 evidence.add(result.data if result.ok else {"error": result.error})
                 # layer 4: a lookup that fails twice means stop, never keep guessing arguments
-                if not result.ok and sum(1 for c in out.tool_calls if c.tool == tool
+                if guard.on(4) and not result.ok and sum(1 for c in out.tool_calls if c.tool == tool
                                          and not (c.result or {}).get("ok")) >= 2:
                     out.guard_events.append(f"L4 {tool} failed twice: stopping")
                     out.outcome = "reply"
@@ -238,7 +242,7 @@ class SubAgent:
         lines = guard.status_lines(calls)
         out.outcome = "reply"
         # layer 3: no successful tool result -> no facts
-        if not ok_calls:
+        if not ok_calls and guard.on(3):
             if not calls:
                 out.guard_events.append("L3 reply without any tool result replaced")
                 out.text = f"{guard.NOT_SURE} I don't have a tool result that answers this."
@@ -247,7 +251,7 @@ class SubAgent:
                 out.text = "\n".join(lines)
             return out
         # layer 7: reply checker, one regeneration, then a code-built fallback
-        problems = guard.check_reply(text, ev)
+        problems = guard.check_reply(text, ev) if guard.on(7) else []
         if problems:
             out.guard_events.append(f"L7 problems: {problems}")
             fb = messages + [
@@ -262,21 +266,24 @@ class SubAgent:
             problems = guard.check_reply(text, ev)
             if problems:
                 out.guard_events.append(f"L7 still wrong after regeneration: {problems}; using tool output")
-                last = ok_calls[-1]
-                text = (f"{guard.NOT_SURE[:-1]} how to answer that exactly. Here is what {last.tool} returned: "
-                        f"{guard.compact(last.result.get('data'))}")
+                if ok_calls:
+                    last = ok_calls[-1]
+                    text = (f"{guard.NOT_SURE[:-1]} how to answer that exactly. Here is what {last.tool} "
+                            f"returned: {guard.compact(last.result.get('data'))}")
+                else:  # only reachable with layer 3 switched off (evaluation)
+                    text = f"{guard.NOT_SURE} I don't have a tool result that answers this."
         # layer 6: no "done" unless a state change was read back
         mutations = [s for s in calls if s.mutating]
-        if guard.claims_done(text) and not any(s.verified for s in mutations):
+        if guard.on(6) and guard.claims_done(text) and not any(s.verified for s in mutations):
             out.guard_events.append("L6 'done' claim without verified read-back removed")
             text = guard.NOT_SURE + " I can't confirm that anything changed."
         # layer 9: "the information is not there" is always said as "I'm not sure"
-        normalised = guard.normalise_abstention(text)
+        normalised = guard.normalise_abstention(text) if guard.on(9) else text
         if normalised != text:
             out.guard_events.append("L9 unavailability reply normalised to 'I'm not sure'")
             text = normalised
         # layer 8: research answers carry sources; sentences no source supports are flagged
-        if self.name == "research" and text and not text.lower().startswith("i'm not sure"):
+        if guard.on(8) and self.name == "research" and text and not text.lower().startswith("i'm not sure"):
             srcs = research_sources(ok_calls)
             if srcs is not None:
                 checked = citations.check(text, srcs)
@@ -285,6 +292,30 @@ class SubAgent:
                 text = checked.render()
         out.text = "\n".join([text] + lines) if text else "\n".join(lines)
         return out
+
+
+def parse_free_step(content: str) -> dict:
+    """Evaluation only (layer 1 off): read a step from free text. The first JSON object with a "tool"
+    is the step; text without one is taken as a reply, which is what an unconstrained model does."""
+    start = content.find("{")
+    while start != -1:
+        depth = 0
+        for i in range(start, len(content)):
+            if content[i] == "{":
+                depth += 1
+            elif content[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        data = json.loads(content[start:i + 1])
+                    except json.JSONDecodeError:
+                        break
+                    if isinstance(data, dict) and isinstance(data.get("tool"), str):
+                        args = data.get("args")
+                        return {"tool": data["tool"], "args": args if isinstance(args, dict) else {}}
+                    break
+        start = content.find("{", start + 1)
+    return {"tool": "reply", "args": {"text": content.strip()}}
 
 
 TEXT_TOOLS = {"search_notes", "read_document", "summarize_document", "arxiv_search", "web_search", "fetch_page"}

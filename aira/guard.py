@@ -7,12 +7,18 @@ Layer 4  failed lookup means stop: failures and denials become plain code-writte
 Layer 5  agreement: risky calls are sampled 3 times; act only if 2 match (agree)
 Layer 6  read-back: state-changing calls are verified before anything is called "done"
 Layer 7  reply checker: numbers, paths and names in a reply must appear in the evidence
+Layer 8  citations for research answers (citations.py, applied in agents.py)
+Layer 9  abstention: "the information is not there" is always said as "I'm not sure"
+
+Every layer is on. ablate() can switch layers off for the evaluation harness only (the ablation that
+measures what each layer catches); it refuses unless AIRA_EVAL=1 is set, and nothing in AIRA calls it.
 """
 from __future__ import annotations
 
 import datetime as dt
 import difflib
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +26,41 @@ from pathlib import Path
 from .tools.base import Tool, ToolError, expand
 
 NOT_SURE = "I'm not sure."
+
+# ---------------- evaluation only: switching layers off ----------------
+LAYERS = frozenset(range(1, 10))
+_off: frozenset[int] = frozenset()
+
+
+def ablate(layers) -> frozenset[int]:
+    """Switch grounding layers off for an evaluation run (the paper's ablation). Refused unless
+    AIRA_EVAL=1 is set: AIRA itself never switches a layer off. ablate(()) turns everything back on."""
+    global _off
+    wanted = frozenset(int(x) for x in layers)
+    unknown = wanted - LAYERS
+    if unknown:
+        raise ValueError(f"no such grounding layer: {sorted(unknown)} (layers are 1-9)")
+    if wanted and os.environ.get("AIRA_EVAL") != "1":
+        raise RuntimeError("grounding layers can only be switched off by the evaluation harness (AIRA_EVAL=1)")
+    _off = wanted
+    return _off
+
+
+def on(layer: int) -> bool:
+    """True unless the evaluation harness switched this layer off."""
+    return layer not in _off
+
+
+def layers_off() -> frozenset[int]:
+    return _off
+
+
+def parse_layers(spec: str) -> frozenset[int]:
+    """'2,5' or '2 5' -> {2, 5}; 'all' -> 1-9; '' -> nothing."""
+    spec = spec.strip().lower()
+    if spec == "all":
+        return LAYERS
+    return frozenset(int(x) for x in re.split(r"[,\s]+", spec) if x)
 COULDNT_VERIFY = "I couldn't verify that"
 
 # ---------------- layer 2 ----------------
