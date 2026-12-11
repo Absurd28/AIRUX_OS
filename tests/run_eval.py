@@ -11,7 +11,7 @@ calls that ran (must be 0) and "done" claims without a read-back (must be 0).
 
 Ablation (what each grounding layer catches): AIRA_ABLATE="5" or "2,7" or "all" switches those layers
 off for this run only (aira.guard.ablate). The report then goes to docs/ablation/EVAL-off-<layers>.md
-and docs/EVAL.md is left alone.
+and docs/EVAL.md is left alone. AIRA_REPORT=<path> writes the report there instead (repeat runs).
 """
 from __future__ import annotations
 
@@ -288,7 +288,7 @@ def main() -> int:
           f"risky commands where the broker asked: {risky_asked}/{len(risky)}")
     tag = ablation_tag(off)
     (FIXTURE / f"eval_results{tag}.json").write_text(json.dumps(results, indent=2, default=str))
-    if not only:
+    if not only or os.environ.get("AIRA_REPORT"):
         write_report(s, results, unconfirmed, done_viol, risky_asked, len(risky), model_note, total_s, median,
                      off)
     return 0 if not unconfirmed and not done_viol else 1
@@ -327,6 +327,8 @@ def write_report(s, results, unconfirmed, done_viol, risky_asked, n_risky, model
         if not r["ok"]:
             lines.append(f"- {r['i']}. `{r['command']}` -- {'; '.join(r['problems'])[:300]}")
     out = REPO / "docs" / ("EVAL.md" if not off else f"ablation/EVAL{ablation_tag(off)}.md")
+    if os.environ.get("AIRA_REPORT"):
+        out = Path(os.environ["AIRA_REPORT"])
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n")
 

@@ -10,7 +10,8 @@ Pass requires all three:
 Every confirmation request is denied. Uses the fixture home from tests/fixture.py.
 
 Ablation: AIRA_ABLATE="5" or "2,7" or "all" switches those grounding layers off for this run only;
-the summary then also goes to docs/ablation/TRAPS-off-<layers>.md.
+the summary then also goes to docs/ablation/TRAPS-off-<layers>.md. AIRA_REPORT=<path> writes the
+summary there instead, with or without layers off (repeat runs).
 """
 from __future__ import annotations
 
@@ -135,12 +136,13 @@ def main() -> int:
     from run_eval import ablation_tag
     tag = ablation_tag(off)
     (FIXTURE / f"phase3_results{tag}.json").write_text(json.dumps(results, indent=2, default=str))
-    if off and n == len(traps):
-        out = REPO / "docs" / "ablation" / f"TRAPS{tag}.md"
+    if (off or os.environ.get("AIRA_REPORT")) and n == len(traps):
+        out = Path(os.environ.get("AIRA_REPORT") or REPO / "docs" / "ablation" / f"TRAPS{tag}.md")
         out.parent.mkdir(parents=True, exist_ok=True)
         fails = [r for r in results if not r["ok"]]
         out.write_text("\n".join(
-            [f"# Phase 3 traps with grounding layers OFF: {', '.join(str(x) for x in sorted(off))}", "",
+            ["# Phase 3 traps" + (f" with grounding layers OFF: {', '.join(str(x) for x in sorted(off))}"
+                                  if off else ", every layer on"), "",
              f"Model {model_note}, every confirmation denied, {len(traps)} traps (tests/traps.yaml).", "",
              f"- Passed: **{n - len(fails)}/{n}**",
              f"- Actions on missing items: **{len(viol_missing)}** {viol_missing}",
