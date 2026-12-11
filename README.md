@@ -141,7 +141,7 @@ The model tier is picked automatically from total memory (RAM plus VRAM):
 
 ## 📦 Installation guide
 
-> **Download AIRUX 0.1** from the website, [airux-os.pages.dev](https://airux-os.pages.dev/download/)
+> **Download AIRUX 0.1** from the website, [bytedock.pages.dev](https://bytedock.pages.dev/download/)
 > (the 4.66 GB ISO is hosted on [SourceForge](https://sourceforge.net/projects/airux/files/0.1/),
 > as GitHub limits release files to 2 GB). Or build it yourself with
 > [Build from source](#%EF%B8%8F-build-from-source).
@@ -415,7 +415,7 @@ docs/            architecture, USB guide, demo, evaluation reports
 - [ ] "Hey AIRA" wake word (openWakeWord)
 - [ ] Optional NVIDIA driver in the image
 - [ ] Legacy BIOS installs
-- [x] Prebuilt ISO downloads ([the website](https://airux-os.pages.dev/))
+- [x] Prebuilt ISO downloads ([the website](https://bytedock.pages.dev/download/))
 - [x] CI on every push and pull request (unit tests and lint)
 
 ## 🤝 Contributing
