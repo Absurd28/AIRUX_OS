@@ -170,6 +170,33 @@ def test_companion_never_claims_an_action():
     assert text.startswith("Why do programmers") and "claims an action" in events[0]
 
 
+def test_companion_abstains_visibly():
+    # eval 171: "Take a screenshot of my screen." reached small talk; the reply said it can't, but
+    # not "I'm not sure" (the companion had layers 6 and 7, not 9)
+    llm = ScriptLLM(["I can't take screenshots, but I'm happy to help with whatever you're working on."])
+    text, _ = Companion(llm, Persona([]), None).reply("Take a screenshot of my screen.")
+    assert text.startswith("I'm not sure.")
+    llm = ScriptLLM(["Doing great, thanks for asking!"])
+    text, _ = Companion(llm, Persona([]), None).reply("how are you")
+    assert text == "Doing great, thanks for asking!"
+
+
+def test_router_prompt_is_short_and_has_no_browser_rule(tmp_path, monkeypatch):
+    # eval 87: the browser rule sent "Fetch https://..." to Desktop; code already routes commands
+    # that name the browser (BROWSER_COMMAND). The router lists one short line per agent.
+    from aira.orchestrator import ROUTER_ROLES
+    from aira.tools.base import AGENTS
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    orch, _, _ = make(home, tmp_path, [])
+    assert set(ROUTER_ROLES) == set(AGENTS)
+    assert "ONE task" not in orch.router_prompt and "Phagos" not in orch.router_prompt
+    assert "what do you remember about my editor" in orch.router_prompt
+    for a in AGENTS:
+        assert f"- {a}: {ROUTER_ROLES[a]}" in orch.router_prompt
+
+
 def test_router_smalltalk_goes_to_companion(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()

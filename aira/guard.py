@@ -340,7 +340,10 @@ UNAVAILABLE = re.compile(
     # the persona's chattier ways of saying "I don't have that"
     rf"(?:haven't|have not|hasn't|has not) {_ADV}(?:stored|saved|recorded|got|found|seen|noted)\b[^.?!]*\bany|"
     rf"(?:don't|do not) {_ADV}have any|nothing (?:stored|saved|recorded|noted)|"
-    rf"no (?:facts|notes|records|events|reminders|memories|entries) (?:about|on|for|stored|saved))\b", re.I)
+    rf"no (?:facts|notes|records|events|reminders|memories|entries) (?:about|on|for|stored|saved)|"
+    # "I don't see any meeting with Mehta listed"; "I can't take screenshots" (small talk, no tools)
+    rf"(?:don't|do not) {_ADV}see (?:any|a|an) [^.?!]*\b(?:listed|scheduled|saved|stored)|"
+    rf"(?:can't|cannot|can not) {_ADV}(?:see|take|access|check|reach))\b", re.I)
 
 
 def normalise_abstention(text: str) -> str:

@@ -62,7 +62,8 @@ class Companion:
             if guard.on(6) and guard.claims_done(text):   # chat runs no tools, so nothing can have been done
                 problems.append("claims an action, but small talk runs no tools")
             if text and not problems:
-                return text, events
+                # layer 9: a chat reply that says it can't know or do something says so plainly
+                return (guard.normalise_abstention(text) if guard.on(9) else text), events
             events.append(f"companion L7 problems: {problems or ['empty']}")
             msgs = msgs + [{"role": "assistant", "content": text},
                            {"role": "user", "content": "Say that again without any numbers, names, paths or "

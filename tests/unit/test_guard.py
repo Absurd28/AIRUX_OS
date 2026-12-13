@@ -282,6 +282,11 @@ def test_claims_done():
     ("I've stored your thesis deadline: March 3rd.", False),
     ("The repository is clean; there are no uncommitted changes.", False),
     ("The cron service is running.", False),
+    # eval 159 and 171 (2026-12-11 regression analysis)
+    ("I checked tomorrow's schedule, and I don't see any meeting with Professor Mehta listed.", True),
+    ("I can't take screenshots, but I'm happy to help with whatever you're working on.", True),
+    ("I can't actually see your screen or take screenshots.", True),
+    ("I don't see any errors in the log.", False),               # a finding, not a gap
 ])
 def test_normalise_abstention(text, abstains):
     out = guard.normalise_abstention(text)

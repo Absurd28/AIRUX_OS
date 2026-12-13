@@ -9,7 +9,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from .agents import PERSONA, ROLES, AgentRun, SubAgent
+from .agents import PERSONA, AgentRun, SubAgent
 from .broker import Broker, Confirmer
 from .config import Config
 from .llm import LLM, LLMError
@@ -38,9 +38,7 @@ Answer with one JSON object, one of:
   "about" ONLY when the user asks who or what AIRA is, or smalltalk: social chat with no factual
   question in it ("how are you", "tell me a joke", "I'm exhausted", "good night", "you're great").
   Anything asking for a fact is NOT smalltalk, and a command ("delete it", "do it") is never smalltalk. Questions about the user ("what do you know about
-  me", "what's my name") go to the assistant agent.
-- Anything to do in the web browser (open it, search in it, read or click a page) is ONE task for
-  the desktop agent; it searches in the browser itself.
+  me", "what's my name", "what do you remember about my editor") go to the assistant agent.
 - {{"ask": <question>}}: if the command is too unclear to route.
 - {{"unsupported": true}}: if no agent above has a way to find this out (for example the weather,
   prices, other people's private information, or things only the user knows).
@@ -49,6 +47,18 @@ Answer with one JSON object, one of:
 Never answer questions yourself: route them, ask, or say unsupported."""
 
 CHAT = ("greeting", "thanks", "about", "smalltalk")
+# the router sees one short line per agent: the agents' full ROLES grew with new features (antivirus,
+# drivers, the phone) and the longer list made the small model misroute ordinary commands
+ROUTER_ROLES = {
+    "system": "settings, power, network, services, packages, GPU and disk health, antivirus, drivers.",
+    "desktop": "files and folders (list, find by name, read, write, move, delete), applications, the "
+               "clipboard, and the web browser (open pages, search the web in the browser, read and click).",
+    "dev": "git, tests, terminal commands, Podman containers, Python environments, watching running jobs "
+           "and services (to say when they stop or finish).",
+    "research": "local notes and papers, document summaries with citations, datasets (CSV/TSV rows, columns "
+                "and previews), arXiv and web search, fetching a web page by URL, and Jupyter notebooks and kernels.",
+    "assistant": "reminders, calendar events, facts remembered about the user, the user's phone.",
+}
 
 
 def make_browser(config: Config):
@@ -126,7 +136,7 @@ class Orchestrator:
                                       persona=self.persona)
                        for i, name in enumerate(AGENTS)}
         self.router_prompt = PERSONA + "\n" + ROUTER_RULES.format(
-            agents="\n".join(f"- {a}: {ROLES[a].split(': ', 1)[1]}" for a in AGENTS),
+            agents="\n".join(f"- {a}: {ROUTER_ROLES[a]}" for a in AGENTS),
             voices=", ".join(n.capitalize() for n in FEMALE_VOICES))
         self.router_schema = {"oneOf": [
             {"type": "object", "properties": {"route": {"type": "array", "minItems": 1, "maxItems": 5, "items": {
