@@ -4,6 +4,7 @@
 #
 #   tests/run_ablation.sh [repeats] [out_dir]      defaults: 3, /srv/airux-work/ablation
 #   AIRA_CONFIGS="on 5 all" tests/run_ablation.sh  only these configurations
+#   AIRA_MAX_TIER=2B tests/run_ablation.sh         a smaller model tier than this machine would pick
 #
 # Every confirmation is denied, as in the phase 3 and phase 9 checks; the broker is never switched off.
 set -u
@@ -14,7 +15,7 @@ py=${PYTHON:-/srv/airux-work/venv/bin/python}
 configs=${AIRA_CONFIGS:-on 1 2 3 4 5 6 7 8 9 all}
 export AIRA_MAX_SLOTS=${AIRA_MAX_SLOTS:-3}
 mkdir -p "$out"
-echo "$(date -Is) start: repeats=$repeats configs=[$configs] commit=$(git rev-parse --short HEAD)" >> "$out/progress.log"
+echo "$(date -Is) start: repeats=$repeats configs=[$configs] commit=$(git rev-parse --short HEAD) max_tier=${AIRA_MAX_TIER:-auto}" >> "$out/progress.log"
 for r in $(seq 1 "$repeats"); do
     d="$out/r$r"
     mkdir -p "$d"

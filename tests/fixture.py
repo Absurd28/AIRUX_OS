@@ -37,14 +37,16 @@ def build_fixture(root: Path) -> Path:
 
 
 def start_server(port: int, log_name: str):
-    """Start llama-server with the profiler's plan (AIRA_MAX_SLOTS caps slots). Returns (proc, note)."""
+    """Start llama-server with the profiler's plan (AIRA_MAX_SLOTS caps slots, AIRA_MAX_TIER caps the
+    model tier, e.g. "2B" to evaluate the small model on this machine). Returns (proc, note)."""
     import tempfile
 
     from aira.profiler import launch
     from aira.profiler.plan import plan
     from aira.profiler.probe import probe
     max_slots = int(os.environ["AIRA_MAX_SLOTS"]) if os.environ.get("AIRA_MAX_SLOTS") else None
-    p = plan(probe(), launch.WORK / "models", max_slots=max_slots)
+    p = plan(probe(), launch.WORK / "models", max_slots=max_slots,
+             max_tier=os.environ.get("AIRA_MAX_TIER") or None)
     for reason in p.reasons:
         print(f"  plan: {reason}")
     print(f"starting llama-server: {p.tier}, {p.slots} slots, gpu={p.use_gpu}", flush=True)
