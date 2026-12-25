@@ -1,7 +1,8 @@
 """Grounding guard (hallucination control), enforced in code.
 
 Layer 1  constrained output: JSON-schema grammar (agents.py) + broker validation (broker.py)
-Layer 2  entity check: everything a call refers to must exist, else AIRA asks (entity_question)
+Layer 2  entity check: everything a call refers to must exist, else AIRA asks (entity_question), and the
+         thing it changes must be the one the user referred to (intent.py)
 Layer 3  facts only from tools: a reply with no successful tool result behind it is replaced
 Layer 4  failed lookup means stop: failures and denials become plain code-written status lines
 Layer 5  agreement: risky calls are sampled 3 times; act only if 2 match (agree)

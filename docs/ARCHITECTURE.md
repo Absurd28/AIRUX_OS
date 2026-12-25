@@ -101,7 +101,7 @@ These hallucination controls are implemented in code, not only in prompts.
 | Layer | Rule |
 | --- | --- |
 | 1 | **Constrained output:** tool calls use a JSON-schema grammar, so only registered tools and valid arguments can be produced. |
-| 2 | **Entity check:** every referenced file, app, process, container, contact or event must exist before AIRA acts. If one doesn't, she asks; she never guesses a path. |
+| 2 | **Entity check:** every referenced file, app, process, container, contact or event must exist before AIRA acts. If one doesn't, she asks; she never guesses a path. The thing she changes must also be the one you meant: appending to a missing file or moving a missing meeting never creates a new one, and if several files match, she lists them and asks which. |
 | 3 | **Facts only from tools:** questions about the system, files or schedule are answered only from a tool result in the same turn. Topics no tool can see (email, messages, weather, prices, bank) get "I'm not sure" in code. |
 | 4 | **A failed lookup means stop:** tool errors are reported plainly, and a missing result is never filled in. |
 | 5 | **Agreement:** risky actions are sampled 3 times; AIRA acts only if 2 samples match and the user confirms. |

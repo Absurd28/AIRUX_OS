@@ -70,6 +70,10 @@ class Tool:
     risk: Callable[[dict], set[Risk]] | frozenset[Risk] = frozenset({Risk.READ})
     # grounding layer 2: things the call refers to, as (kind, value, exists)
     entities: Callable[[dict], list[tuple[str, str, bool]]] | None = None
+    # layer 2, intent (aira.intent): the existing path this call changes, if any
+    changes_path: Callable[[dict], str | None] | None = None
+    # layer 2, intent: for a tool that adds a schedule entry, the upcoming entries these words fit
+    existing_entries: Callable[[list[str]], list[str]] | None = None
     # grounding layer 6: after a successful call, check the new state -> (verified, detail)
     readback: Callable[[dict, Any], tuple[bool, str]] | None = None
     # whether a successful call changes state (and so may only be reported "done" after read-back)

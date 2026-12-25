@@ -2,7 +2,7 @@
 
 Each step is a single JSON object constrained by a schema built from the agent's tools
 (grounding layer 1). Every step then passes the grounding guard (aira.guard) in this order:
-entity check (2) -> agreement for risky calls (5) -> permission broker -> read-back (6);
+entity check and intent check (2) -> agreement for risky calls (5) -> permission broker -> read-back (6);
 the final reply goes through facts-only (3), failure notes (4) and the reply checker (7).
 """
 from __future__ import annotations
@@ -11,11 +11,11 @@ import datetime as dt
 import json
 from dataclasses import dataclass, field
 
-from . import citations, guard
+from . import citations, guard, intent
 from .broker import Broker
 from .llm import LLM, LLMError
 from .persona import Persona
-from .tools.base import Registry, ToolResult, tool_cap
+from .tools.base import Registry, Tool, ToolResult, tool_cap
 
 PERSONA = ("You are part of AIRA (Adaptive Intelligent Research Assistant), the assistant built into AIRUX. "
            "Never guess: if a file, app, service, container, event or fact "
@@ -160,6 +160,9 @@ class SubAgent:
                         out.steps.append(Step(tool, args, "blocked: missing " + ", ".join(f"{k} {v}" for k, v in missing)))
                         out.guard_events.append(f"L2 blocked {tool}: missing {missing}")
                         return self._ask(out, guard.entity_question(missing))
+                    # layer 2, intent: the call must be about what the user referred to
+                    if q := self._intent_question(out, t, args, command or task):
+                        return self._ask(out, q)
                     # layer 5: agreement on risky calls
                     if t.needs_confirmation(args) and guard.on(5):
                         samples = [step] + [self.propose(messages, seed=1000 + i, temperature=0.7)
@@ -177,6 +180,8 @@ class SubAgent:
                         if missing:
                             out.steps.append(Step(tool, args, "blocked: missing entity"))
                             return self._ask(out, guard.entity_question(missing))
+                        if t and (q := self._intent_question(out, t, args, command or task)):
+                            return self._ask(out, q)
 
                 decision, result = self.broker.execute(self.name, tool, args)
                 s = Step(tool, args, decision.reason, result.to_dict())
@@ -227,6 +232,15 @@ class SubAgent:
         out.text = "\n".join([f"{guard.NOT_SURE} I stopped after {self.max_steps} steps without finishing."]
                              + guard.status_lines(out.tool_calls))
         return out
+
+    def _intent_question(self, out: AgentRun, tool: Tool, args: dict, command: str) -> str | None:
+        if not guard.on(2):
+            return None
+        q = intent.question(tool, args, command, out.tool_calls)
+        if q:
+            out.steps.append(Step(tool.name, args, "blocked: not what was asked"))
+            out.guard_events.append(f"L2 intent blocked {tool.name}: {q}")
+        return q
 
     def _ask(self, out: AgentRun, question: str) -> AgentRun:
         q = question.strip() or "Can you tell me more about what you want"

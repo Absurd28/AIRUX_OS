@@ -310,14 +310,15 @@ def register(reg: Registry, browser_session=None) -> None:
     reg.add(Tool("write_file", A, "write text to a file (creates it, overwrites it, or appends)",
                  {"path": S("file path"), "content": S("text to write"), "append": {"type": "boolean"}},
                  ["path", "content"], write_file, _write_risk, entities=_write_entities,
-                 readback=_write_readback, changes_state=True))
+                 readback=_write_readback, changes_state=True, changes_path=lambda a: a["path"]))
     reg.add(Tool("move_path", A, "move or rename a file or folder",
                  {"source": S("existing path"), "destination": S("new path or folder")},
                  ["source", "destination"], move_path, _move_risk, entities=_move_entities,
-                 readback=_move_readback, changes_state=True))
+                 readback=_move_readback, changes_state=True, changes_path=lambda a: a["source"]))
     reg.add(Tool("delete_path", A, "delete a file or folder (moves it to the trash)",
                  {"path": S("path to delete")}, ["path"], delete_path, frozenset({Risk.DELETE}),
-                 entities=lambda a: [exists_path(a["path"])], readback=_delete_readback, changes_state=True))
+                 entities=lambda a: [exists_path(a["path"])], readback=_delete_readback, changes_state=True,
+                 changes_path=lambda a: a["path"]))
     reg.add(Tool("open_app", A, "open an installed application, optionally with a file or URL",
                  {"name": S("application name, e.g. firefox, code, libreoffice"),
                   "target": S("file path or URL to open with it")}, ["name"], open_app,

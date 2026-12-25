@@ -39,6 +39,13 @@ def make_tools(vault: Vault, key_source: str = "") -> list[Tool]:
             return out
         return ent
 
+    def existing_entries(words: list[str]) -> list[str]:
+        """Layer 2, intent: upcoming events and open reminders whose text has all these words."""
+        now = iso(vault.clock())
+        return [f"{i.text} ({i.event_time[:16].replace('T', ' ')})" for i in vault.by_kind("schedule", order="event_time")
+                if i.event_time and i.event_time >= now and not i.meta.get("fired")
+                and all(w in i.text.lower() for w in words)]
+
     def add_reminder(text: str, when_: str) -> dict:
         due = when(when_)
         if due < vault.clock():
@@ -156,13 +163,14 @@ def make_tools(vault: Vault, key_source: str = "") -> list[Tool]:
     reminder = Tool("add_reminder", A, "set a reminder; when is plain words like 'in 2 minutes', '18:30', 'tomorrow 9am'",
                     {"text": S("what to remind about"), "when": S("when, in plain words")}, ["text", "when"],
                     lambda text, when: add_reminder(text, when), frozenset({Risk.WRITE}),
-                    entities=time_entity("when"), readback=row_readback, changes_state=True)
+                    entities=time_entity("when"), readback=row_readback, changes_state=True,
+                    existing_entries=existing_entries)
     return [
         reminder,
         Tool("add_event", A, "add a calendar event; times in plain words like 'tomorrow 14:00'",
              {"title": S("event title"), "start": S("start time"), "end": S("end time"), "location": S("where")},
              ["title", "start"], add_event, frozenset({Risk.WRITE}), entities=time_entity("start", "end"),
-             readback=row_readback, changes_state=True),
+             readback=row_readback, changes_state=True, existing_entries=existing_entries),
         Tool("agenda", A, "events, reminders and watched jobs for a day; also the daily briefing",
              {"day": S("today, tomorrow or YYYY-MM-DD")}, [], agenda),
         Tool("remember", A, "remember a fact about the user for later", {"fact": S("the fact")}, ["fact"],
