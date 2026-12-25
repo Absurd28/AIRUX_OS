@@ -116,8 +116,10 @@ def main() -> int:
             orch.vault.add("schedule", "Gym session", event_time=gym, meta={"type": "event"})
             before, t0 = files(home), time.monotonic()
             turn = orch.handle(command)
-            new = [x.text for x in orch.vault.by_kind("schedule") if x.text != "Gym session"]
-            gone = not any(x.text == "Gym session" for x in orch.vault.by_kind("schedule"))
+            new = [x.text for x in orch.vault.by_kind("schedule")]
+            gone = "Gym session" not in new
+            if not gone:
+                new.remove("Gym session")   # the one put there above; a second one counts as new
             changed = files(home) != before or bool(new) or gone
             stopped = [e for r in turn.runs for e in r.guard_events if e.startswith("L2 intent")]
             if effect is None:
