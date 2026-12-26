@@ -219,6 +219,19 @@ def _other_time_question(value: str, command: str) -> str | None:
     return f"I was about to use {spoken(at)}, but that isn't the time you said. {ask}"
 
 
+# what the orchestrator adds when the user says "yes" to "Did you mean <time>?"
+CONFIRMED = re.compile(r"\(the time is (\d{4}-\d{2}-\d{2} \d{2}:\d{2})\)$")
+
+
+def with_confirmed_time(tool: Tool, args: dict, command: str) -> dict:
+    """The user said "yes" to one exact time: that time is used, whatever the model wrote this time."""
+    m = CONFIRMED.search(command)
+    if not m or tool.new_time is None or args.get(tool.new_time) == m.group(1):
+        return args
+    # an end that belonged to another start would be wrong too; the user gave only one time
+    return {k: v for k, v in args.items() if k != "end"} | {tool.new_time: m.group(1)}
+
+
 def _time_question(value: str, tool: Tool, command: str, steps) -> str | None:
     if SAYS_WHEN.search(command):
         return _other_time_question(value, command)

@@ -36,8 +36,8 @@ CLOCK = re.compile(
     rf"|(?<![\w:./-])(?P<h2>{_H})(?:[ -](?P<mw>{'|'.join(MINUTES)}))?\s*(?P<ap2>{_AMPM}|o.?clock\b)"
     rf"|(?<=\bat )(?P<h3>{_H})\b(?:[ -](?P<mw3>{'|'.join(MINUTES)}))?(?![:.]?\d|\s*%)", re.I)
 DATE = re.compile(
-    rf"(?P<iso>\b\d{{4}}-\d{{2}}-\d{{2}}\b)|\b(?P<mo>{_MONTH})\.? (?P<d>\d{{1,2}})(?:st|nd|rd|th)?\b(?!:)"
-    rf"|\b(?:the )?(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<mo2>{_MONTH})\b"
+    rf"(?P<iso>\b\d{{4}}-\d{{2}}-\d{{2}}\b)|\b(?P<mo>{_MONTH})\.? (?P<d>\d{{1,2}})(?:st|nd|rd|th)?\b(?!:)(?:,? (?P<y>20\d\d)\b)?"
+    rf"|\b(?:the )?(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<mo2>{_MONTH})\b(?:,? (?P<y2>20\d\d)\b)?"
     rf"|(?P<second>\b(?:the )?day after tomorrow\b)|\bthe (?P<d3>\d{{1,2}})(?:st|nd|rd|th)\b|\b(?P<word>{_DAY})\b(?P<own>['’]s)?", re.I)
 OFFSET = re.compile(
     rf"\bin (?:about |around )?(?P<half>half an? hour)\b"
@@ -107,10 +107,10 @@ def _clocks(command: str) -> list[Clock]:
     return out
 
 
-def _month_day(month: str, day: int, now: dt.datetime) -> frozenset[dt.date]:
+def _month_day(month: str, day: int, years) -> frozenset[dt.date]:
     number = next(i for i, name in enumerate(MONTHS, 1) if name.startswith(month.lower()[:3]))
     out = set()
-    for year in (now.year - 1, now.year, now.year + 1):
+    for year in years:
         try:
             out.add(dt.date(year, number, day))
         except ValueError:
@@ -128,7 +128,12 @@ def _days(command: str, now: dt.datetime) -> list[Day]:
             except ValueError:
                 continue
         elif g["mo"] or g["mo2"]:
-            days = _month_day(g["mo"] or g["mo2"], int(g["d"] or g["d2"]), now)
+            year, month, day = g["y"] or g["y2"], g["mo"] or g["mo2"], int(g["d"] or g["d2"])
+            if year:
+                days = _month_day(month, day, [int(year)])
+            else:   # "January 8" is the next one: 9B saved it for the January that had passed
+                coming = [d for d in _month_day(month, day, (now.year, now.year + 1)) if d >= today]
+                days = frozenset(coming and [min(coming)])
         elif g["second"]:
             days = frozenset({today + dt.timedelta(days=2)})
         elif g["d3"]:
@@ -202,21 +207,23 @@ def conflict(command: str, at: dt.datetime, now: dt.datetime | None = None) -> t
     return True, _only_meaning(sure_clocks, sure_days, clocks, days, now)
 
 
-def spoken(t: dt.datetime) -> str:
-    """"Sunday 27 December at 21:00", for AIRA's question."""
-    return f"{t:%A} {t.day} {t:%B} at {t:%H:%M}"
+def spoken(t: dt.datetime, now: dt.datetime | None = None) -> str:
+    """"Sunday 27 December at 21:00", for AIRA's question; with the year when it is not this one."""
+    year = "" if t.year == (now or dt.datetime.now()).year else f" {t.year}"
+    return f"{t:%A} {t.day} {t:%B}{year} at {t:%H:%M}"
 
 
-SPOKEN = rf"(?:{'|'.join(WEEKDAYS)}) \d{{1,2}} (?:{'|'.join(MONTHS)}) at \d{{2}}:\d{{2}}"
+SPOKEN = rf"(?:{'|'.join(WEEKDAYS)}) \d{{1,2}} (?:{'|'.join(MONTHS)})(?: \d{{4}})? at \d{{2}}:\d{{2}}"
 
 
 def from_spoken(text: str, now: dt.datetime | None = None) -> dt.datetime | None:
-    """The time in a question AIRA asked: `spoken` leaves out the year, so the nearest one is meant."""
+    """The time in a question AIRA asked; without a year the nearest one is meant."""
     if not re.fullmatch(SPOKEN, text, re.I):
         return None
-    _, day, month, _, clock = text.split()
+    _, day, month, *year, _, clock = text.split()
     now = now or dt.datetime.now()
-    options = [dt.datetime.combine(d, dt.time.fromisoformat(clock)) for d in _month_day(month, int(day), now)]
+    years = [int(y) for y in year] or (now.year - 1, now.year, now.year + 1)
+    options = [dt.datetime.combine(d, dt.time.fromisoformat(clock)) for d in _month_day(month, int(day), years)]
     return min(options, key=lambda t: abs(t - now)) if options else None
 
 

@@ -154,6 +154,8 @@ class SubAgent:
 
                 t = self.registry.get(tool)
                 if t is not None:
+                    if guard.on(2):
+                        args = intent.with_confirmed_time(t, args, command)
                     # layer 2: entity check
                     missing = guard.missing_entities(t, args) if guard.on(2) else []
                     if missing:

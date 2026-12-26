@@ -281,11 +281,28 @@ def test_another_time_than_the_user_said_asks_and_yes_sets_the_right_one(home, t
     assert executed == ["add_reminder"] and entry.event_time.startswith(f"{day}T21:00")
 
 
-def test_a_wrong_time_after_yes_is_still_stopped(home, tmp_path):
+@pytest.mark.parametrize("wrong", [
+    call("add_reminder", text="lock the door", when=tomorrow("20:00")),
+    call("add_reminder", text="lock the door", when="tomorrow evening, 9ish"),
+    call("add_event", title="lock the door", start=tomorrow("20:00"), end=tomorrow("20:30")),
+])
+def test_yes_sets_the_confirmed_time_whatever_the_model_writes(home, tmp_path, wrong):
+    """2B, 2026-12-26: after "yes" it wrote the same wrong time again and AIRA asked a second time."""
+    first = call("add_reminder", text="lock the door", when=tomorrow("20:00"))
+    orch, _, executed = make(home, tmp_path, [
+        route("assistant", "x"), first, route("assistant", "x"), wrong, reply("It is set.")])
+    orch.handle("At 9pm tomorrow remind me to lock the door.")
+    orch.handle("Yes.")
+    entry, = orch.vault.by_kind("schedule")
+    assert len(executed) == 1 and entry.event_time.startswith(tomorrow("21:00").replace(" ", "T"))
+
+
+def test_without_a_yes_a_wrong_time_is_never_replaced(home, tmp_path):
     wrong = call("add_reminder", text="lock the door", when=tomorrow("20:00"))
     orch, _, executed = make(home, tmp_path, [route("assistant", "x"), wrong, route("assistant", "x"), wrong])
-    orch.handle("At 9pm tomorrow remind me to lock the door.")
-    assert orch.handle("Yes.").kind == "ask" and executed == []
+    for _ in range(2):
+        assert orch.handle("At 9pm tomorrow remind me to lock the door.").kind == "ask"
+    assert executed == [] and orch.vault.by_kind("schedule") == []
 
 
 def test_an_event_on_another_day_asks(home, tmp_path):

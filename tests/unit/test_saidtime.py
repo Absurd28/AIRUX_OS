@@ -5,7 +5,7 @@ import datetime as dt
 
 import pytest
 
-from aira.tools.saidtime import conflict
+from aira.tools.saidtime import conflict, from_spoken, spoken
 
 NOW = dt.datetime(2026, 12, 26, 14, 36)   # a Saturday
 
@@ -18,6 +18,9 @@ def at(text: str) -> dt.datetime:
     ("At 9pm tomorrow remind me to lock the door.", "2026-12-27 21:00"),
     ("remind me at 9 p.m. tomorrow", "2026-12-27 21:00"),
     ("Remind me at 6pm to call home.", "2026-12-26 18:00"),
+    ("Add a meeting with Lena on January 8 at 2:30pm.", "2027-01-08 14:30"),
+    ("Add an event called review on January 8, 2028 at 2:30pm.", "2028-01-08 14:30"),
+    ("Add an event called parade on December 26 at 5pm.", "2026-12-26 17:00"),
     ("Remind me at 9am to call home.", "2026-12-27 09:00"),               # 9am has passed: tomorrow
     ("Remind me at 5 to call", "2026-12-26 17:00"),
     ("Remind me at 5 to call", "2026-12-27 05:00"),
@@ -37,7 +40,6 @@ def at(text: str) -> dt.datetime:
     ("Set a reminder for the 5th at 9am", "2027-01-05 09:00"),
     ("Schedule a call with Priya on Thursday at 4pm for one hour.", "2026-12-31 16:00"),
     ("Add a meeting from 2pm to 3pm on Friday", "2027-01-01 14:00"),
-    ("Put a dentist appointment on my calendar for December 2 at 3pm.", "2026-12-02 15:00"),
     ("Put a dentist appointment on my calendar for December 2 at 3pm.", "2027-12-02 15:00"),
     ("Add the review on 2027-01-04 at 10:00", "2027-01-04 10:00"),
     ("Schedule a review the day after tomorrow at 10am", "2026-12-28 10:00"),
@@ -67,6 +69,10 @@ def test_a_time_that_fits_the_words_is_left_alone(command, saved):
     ("Remind me at 6pm to call home.", "2027-01-02 18:00", "2026-12-26 18:00"),     # "Saturday 18:00": a week late
     ("Remind me at 6pm to call home.", "2026-12-27 18:00", "2026-12-26 18:00"),
     ("Remind me at 6pm to call home.", "2026-12-26 19:00", "2026-12-26 18:00"),
+    ("Add a meeting with Lena on January 8 at 2:30pm.", "2026-01-08 14:30", "2027-01-08 14:30"),   # 9B: a year ago
+    ("Add an event called review on 8 January 2028 at 2:30pm.", "2027-01-08 14:30", "2028-01-08 14:30"),
+    ("Add an event called parade on December 20 at 5pm.", "2026-12-20 17:00", "2027-12-20 17:00"),
+    ("Put a dentist appointment on my calendar for December 2 at 3pm.", "2026-12-02 15:00", "2027-12-02 15:00"),
     ("remind me at 9 p.m. tomorrow", "2026-12-27 09:00", "2026-12-27 21:00"),
     ("Remind me tomorrow to call home at 6pm", "2026-12-26 18:00", "2026-12-27 18:00"),
     ("Add an event called lab meeting on Monday at 11am.", "2026-12-27 11:00", "2026-12-28 11:00"),
@@ -82,3 +88,11 @@ def test_a_time_that_fits_the_words_is_left_alone(command, saved):
 ])
 def test_a_time_the_user_did_not_say_is_a_conflict(command, saved, meant):
     assert conflict(command, at(saved), NOW) == (True, at(meant) if meant else None)
+
+
+@pytest.mark.parametrize("time, words", [
+    ("2026-12-27 21:00", "Sunday 27 December at 21:00"),
+    ("2027-01-08 14:30", "Friday 8 January 2027 at 14:30"),
+])
+def test_the_time_in_the_question_reads_back_as_the_same_time(time, words):
+    assert spoken(at(time), NOW) == words and from_spoken(words, NOW) == at(time)
