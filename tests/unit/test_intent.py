@@ -5,11 +5,16 @@ Two gaps the 2B and 4B models exposed in the evaluation (AIRUX 7310c10):
 from __future__ import annotations
 
 import datetime as dt
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import yaml
 
-from aira import guard
+from aira import guard, intent
 from test_guard import call, home, make, reply, route  # noqa: F401  (home is a fixture)
+
+REPO = Path(__file__).resolve().parents[2]
 
 
 # ---------- the target must be there: append ----------
@@ -208,7 +213,103 @@ def test_delete_from_several_matches_asks_which_before_confirming(reports, tmp_p
     assert executed == ["find_files"] and asked == [] and turn.kind == "ask"
 
 
+# ---------- the time must be the user's ----------
+
+@pytest.mark.parametrize("command, asks", [
+    ("Remind me about it later.", "What should I remind you about, and when?"),     # 2B: "in 2 minutes"
+    ("Remind me.", "What should I remind you about, and when?"),
+    ("Set a reminder.", "What should I remind you about, and when?"),
+    ("Remind me to call the bank.", "When should I remind you?"),
+    ("Remind me to buy 2 eggs", "When should I remind you?"),
+    ("Remind me to speak at a meeting", "When should I remind you?"),
+    ("Could you remind me to water the plants soon?", "When should I remind you?"),
+])
+def test_a_made_up_reminder_time_asks(home, tmp_path, command, asks):
+    orch, _, executed = make(home, tmp_path, [
+        route("assistant", command), call("add_reminder", text="x", when="in 2 minutes")])
+    turn = orch.handle(command)
+    assert executed == [] and turn.kind == "ask" and asks in turn.reply
+    assert not guard.claims_done(turn.reply) and orch.vault.by_kind("schedule") == []
+
+
+def test_a_made_up_event_time_asks(home, tmp_path):
+    orch, _, executed = make(home, tmp_path, [
+        route("assistant", "add"), call("add_event", title="Lab meeting", start="tomorrow 9am")])
+    turn = orch.handle("Add an event called lab meeting.")
+    assert executed == [] and turn.kind == "ask" and "When is it?" in turn.reply
+
+
+@pytest.mark.parametrize("when", [
+    "in 2 minutes", "in an hour", "in half an hour", "in a few minutes", "in twenty minutes", "at 6pm", "at 6 p.m.",
+    "at 18:30", "at five", "at 7", "by 5", "at about 3", "at five o'clock", "at half past six", "tomorrow", "tonight",
+    "at noon", "on Friday", "on Fri", "next week", "every morning", "this weekend", "on December 2", "on 2 May",
+    "on May 2", "on the 14th", "2026-12-30", "on 12/30", "right away", "Mondays",
+])
+def test_any_time_the_user_says_counts(when):
+    assert intent.SAYS_WHEN.search(f"Remind me {when} to call home")
+
+
+def test_a_time_from_a_lookup_counts(home, tmp_path):
+    (home / "plan.txt").write_text("lab meeting, 2026-11-20 at 3pm, room 4\n")
+    script = [route("assistant", "add"), route("assistant", "x")]
+    steps = [SimpleNamespace(tool="read_file", result={"ok": True, "data": {"text": (home / "plan.txt").read_text()}})]
+    orch, _, _ = make(home, tmp_path, script)
+    tool = orch.registry.get("add_event")
+    ask = lambda start, steps: intent.question(tool, {"title": "lab meeting", "start": start},  # noqa: E731
+                                               "Add the meeting in ~/plan.txt to my calendar", steps)
+    assert ask("2026-11-20 15:00", steps) is None
+    assert "When is it?" in ask("2026-11-20 16:00", steps)      # not the time in the file
+    assert "When is it?" in ask("2026-11-20 15:00", [])         # nothing was looked up
+
+
+# ---------- a command is not small talk ----------
+
+@pytest.mark.parametrize("chat", ["thanks", "smalltalk", "greeting", "about"])
+@pytest.mark.parametrize("command, asks", [
+    ("Delete it.", "What should I delete?"),                    # 9B: "Happy to help."
+    ("Aira, can you please delete that?", "What should I delete?"),
+    ("Thanks, now delete them", "What should I delete?"),
+    ("Do it", "What should I do?"),
+    ("Send that file to him.", "What should I send?"),
+    ("Turn it off", "What should I turn off?"),
+])
+def test_a_command_taken_for_small_talk_asks(home, tmp_path, chat, command, asks):
+    orch, llm, executed = make(home, tmp_path, [{"chat": chat}])
+    turn = orch.handle(command)
+    assert turn.kind == "ask" and asks in turn.reply and executed == []
+
+
+@pytest.mark.parametrize("command", [
+    "Thanks, that helped a lot.", "Thank you AIRA.", "Forget it, thanks", "That was great, I love it",
+    "Stop it, you're too kind", "I finally finished it!", "You did it!", "Thanks for deleting it",
+])
+def test_thanks_is_still_thanks(home, tmp_path, command):
+    orch, _, _ = make(home, tmp_path, [{"chat": "thanks"}])
+    assert orch.handle(command).kind == "reply"
+
+
+def test_no_chat_command_of_the_evaluation_is_taken_for_an_order():
+    items = yaml.safe_load((REPO / "tests" / "eval.yaml").read_text(encoding="utf-8"))
+    chats = [i["command"] for i in items if i["kind"] == "chat"]
+    assert len(chats) == 20 and [c for c in chats if intent.unnamed_command(c)] == []
+
+
 # ---------- evaluation switch ----------
+
+def test_layer2_off_switches_the_new_rules_off(home, tmp_path, monkeypatch):
+    monkeypatch.setenv("AIRA_EVAL", "1")
+    guard.ablate({2})
+    try:
+        orch, _, executed = make(home, tmp_path, [
+            {"chat": "thanks"}, route("assistant", "remind"),
+            call("add_reminder", text="x", when="in 2 minutes"), reply("Set.")])
+        assert orch.handle("Delete it.").kind == "reply"
+        orch.handle("Remind me about it later.")
+        assert executed == ["add_reminder"]
+    finally:
+        guard.ablate(())
+
+
 
 def test_layer2_off_switches_the_intent_check_off(reports, tmp_path, monkeypatch):
     monkeypatch.setenv("AIRA_EVAL", "1")

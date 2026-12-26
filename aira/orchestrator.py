@@ -16,7 +16,7 @@ from .llm import LLM, LLMError
 from .memory.embed import Embedder
 from .memory.keys import get_key
 from .memory.vault import Vault
-from . import guard
+from . import guard, intent
 from .agents import AgentRun
 from .browser import BrowserSession
 from .companion import Companion
@@ -231,6 +231,10 @@ class Orchestrator:
             return turn
         # the router never writes free-text answers (grounding layer 3): only fixed texts
         p = self.persona
+        if "chat" in r and guard.on(2) and (q := intent.unnamed_command(command)):
+            turn.kind, turn.reply = "ask", q
+            turn.notes.append(f"L2 intent: a command, not {r['chat']}")
+            return turn
         if "chat" in r:
             turn.kind = "reply"
             if r["chat"] == "greeting":

@@ -164,13 +164,13 @@ def make_tools(vault: Vault, key_source: str = "") -> list[Tool]:
                     {"text": S("what to remind about"), "when": S("when, in plain words")}, ["text", "when"],
                     lambda text, when: add_reminder(text, when), frozenset({Risk.WRITE}),
                     entities=time_entity("when"), readback=row_readback, changes_state=True,
-                    existing_entries=existing_entries)
+                    existing_entries=existing_entries, new_time="when")
     return [
         reminder,
         Tool("add_event", A, "add a calendar event; times in plain words like 'tomorrow 14:00'",
              {"title": S("event title"), "start": S("start time"), "end": S("end time"), "location": S("where")},
              ["title", "start"], add_event, frozenset({Risk.WRITE}), entities=time_entity("start", "end"),
-             readback=row_readback, changes_state=True, existing_entries=existing_entries),
+             readback=row_readback, changes_state=True, existing_entries=existing_entries, new_time="start"),
         Tool("agenda", A, "events, reminders and watched jobs for a day; also the daily briefing",
              {"day": S("today, tomorrow or YYYY-MM-DD")}, [], agenda),
         Tool("remember", A, "remember a fact about the user for later", {"fact": S("the fact")}, ["fact"],

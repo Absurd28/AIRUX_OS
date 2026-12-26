@@ -74,6 +74,8 @@ class Tool:
     changes_path: Callable[[dict], str | None] | None = None
     # layer 2, intent: for a tool that adds a schedule entry, the upcoming entries these words fit
     existing_entries: Callable[[list[str]], list[str]] | None = None
+    # layer 2, intent: the argument that holds a new entry's time, which must be the user's
+    new_time: str | None = None
     # grounding layer 6: after a successful call, check the new state -> (verified, detail)
     readback: Callable[[dict, Any], tuple[bool, str]] | None = None
     # whether a successful call changes state (and so may only be reported "done" after read-back)

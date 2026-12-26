@@ -1,7 +1,7 @@
 """Layer 2, second half: is the call about the thing the *user* referred to?
 
 The entity check asks whether everything a call names exists. Small models showed that this is not
-enough: a valid call on things that exist can still not be what was asked. Two rules, in code, judged
+enough: a valid call on things that exist can still not be what was asked. Four rules, in code, judged
 from the user's own words (never the model's):
 
   1. The target must be there. A command to append to a file, or to move or cancel a calendar entry,
@@ -9,22 +9,30 @@ from the user's own words (never the model's):
   2. The target must be the user's choice. When a call changes a file the user did not name, and it was
      picked from several matches or without looking, AIRA asks which one. A folder is never taken for
      a file the user named, nor a file for a folder.
+  3. The time must be the user's. A new reminder or event whose time is in neither the user's words nor
+     something looked up in this run is a made-up time: AIRA asks when.
+  4. A command is not small talk. When the router takes "delete it" for a thank-you, AIRA asks what to
+     delete instead of answering "happy to help".
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 from .tools.base import Tool, ToolError, expand
+from .tools.timeparse import NUMBER_WORDS, WEEKDAYS, parse_when
 
 # ---------------- rule 1: the target must be there ----------------
 
 APPEND = re.compile(r"\bappend(?:ing)?\b|\b(?:to|at) the (?:end|bottom) of\b", re.I)
 CREATE_FILE = re.compile(r"\b(?:create|make|new|called|named)\b", re.I)
+# what may come before the verb of a request
+POLITE = (r"^\W*(?:(?:hey|ok|okay)\s+)?(?:aira\W+)?"
+          r"(?:(?:(?:can|could|would|will) you|please|just|i (?:want|need)(?: you)? to)\s+)*")
 # a clause that starts by moving, cancelling or removing something ("can you reschedule the yoga class")
 CHANGE_ENTRY = re.compile(
-    r"^\W*(?:(?:hey|ok|okay)\s+)?(?:aira\W+)?(?:(?:(?:can|could|would|will) you|please|just|i (?:want|need)(?: you)? to)\s+)*"
-    r"(cancel|call off|delete|remove|clear|drop|move|reschedule|postpone|push|shift|bring forward|change)\b\s*(.*)$",
+    POLITE + r"(cancel|call off|delete|remove|clear|drop|move|reschedule|postpone|push|shift|bring forward|change)\b\s*(.*)$",
     re.I | re.S)
 # the user also asks for a new entry: "delete x and remind me at five to check"
 CREATE_ENTRY = re.compile(r"\b(?:remind|add|set|create|schedule|put|book|make|note)\b", re.I)
@@ -162,6 +170,70 @@ def _target_question(tool: Tool, args: dict, command: str, steps) -> str | None:
     return f"I found {len(nearest)} matches: {', '.join(_tilde(p) for p in nearest[:5])}{more}. Which one do you mean?"
 
 
+# ---------------- rule 3: the time must be the user's ----------------
+
+_NUMBER = r"(?:\d{1,4}|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + ")"
+_UNIT = r"(?:second|minute|min|hour|hr|day|week|month|year)s?"
+# Any word about time counts, wherever it stands: a time that was said is never asked for again
+SAYS_WHEN = re.compile("|".join([
+    r"\b\d{1,2}:\d{2}\b", r"\b\d{1,2}\s*(?:[ap]\.?m\b|o.?clock)", r"\b\d{4}-\d{2}-\d{2}\b", r"\b\d{1,2}/\d{1,2}\b",
+    r"\b\d{1,2}(?:st|nd|rd|th)\b", r"\b(?:half past|quarter (?:past|to))\b",
+    rf"\b(?:at|by|around|before|after|until|till)\s+(?:about\s+|around\s+)?(?!an?\b){_NUMBER}\b",
+    rf"\b(?:{_NUMBER}|half an?|(?:a )?few|(?:a )?couple(?: of)?|next|this|every|each)\s+{_UNIT}\b",
+    r"\b(?:today|tonight|tomorrow|noon|midday|midnight|morning|afternoon|evening|night|weekend|hourly|daily|weekly"
+    r"|monthly|right now|right away|immediately|christmas|new year)\b",
+    rf"\b(?:{'|'.join(WEEKDAYS)})s?\b", r"\bon (?:mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\b",
+    r"\b(?:january|february|april|june|july|august|september|october|november|december)\b",
+    r"\b(?:jan|feb|mar|march|apr|may|jun|jul|aug|sept?|oct|nov|dec)\.? \d", r"\b\d{1,2} (?:of )?(?:mar|march|may)\b",
+]), re.I)
+NO_TOPIC = re.compile(r"\b(?:remind me|(?:set|add|create) (?:me )?(?:a|another) reminder)"
+                      r"(?:\s+(?:about|of|for)\s+(?:it|that|this|them))?(?:\s+(?:later|soon|please))*\W*$", re.I)
+
+
+def _looked_up_time(value: str, steps) -> bool:
+    """This time stands in something a tool returned in this run ("add the meeting in ~/plan.txt")."""
+    try:
+        at = parse_when(value)
+    except ValueError:
+        return False   # the entity check asks about a time it cannot read
+    h12 = at.hour % 12 or 12
+    forms = rf"\b0?{at.hour}:{at.minute:02}\b"
+    minutes = rf":{at.minute:02}" if at.minute else "(?::00)?"
+    forms += rf"|\b{h12}{minutes}\s*{'p' if at.hour >= 12 else 'a'}\.?m\b"
+    return any(re.search(forms, json.dumps(s.result.get("data"), default=str), re.I)
+               for s in steps if (s.result or {}).get("ok"))
+
+
+def _time_question(value: str, tool: Tool, command: str, steps) -> str | None:
+    if SAYS_WHEN.search(command) or _looked_up_time(value, steps):
+        return None
+    if tool.name != "add_reminder":
+        return "Please tell me again with the time. When is it?"
+    if NO_TOPIC.search(command):
+        return "What should I remind you about, and when?"
+    return "Please tell me again with a time. When should I remind you?"
+
+
+# ---------------- rule 4: a command is not small talk ----------------
+
+# verb + "it"/"that ..." with nothing said about what that is. No verbs people also use in passing
+# ("forget it", "stop it", "drop it", "leave it").
+UNNAMED = re.compile(
+    r"^(?:\W*now\s+)?" + POLITE.lstrip("^") +
+    r"(delete|remove|erase|cancel|move|rename|copy|send|open|close|install|uninstall|update|upgrade|restart|start|run"
+    r"|save|play|pause|print|read|write|turn|switch|shut|do|undo|redo|download|upload|commit|push|build)\s+"
+    r"(it|that|this|them|these|those)\b(?:\s+(off|on|up|down|back)\b)?", re.I)
+
+
+def unnamed_command(command: str) -> str | None:
+    """The question for a bare command ("Delete it."), or None. Only used when the router chose small talk."""
+    for clause in CLAUSE.split(command):
+        if m := UNNAMED.match(clause):
+            verb, it, particle = (g.lower() if g else "" for g in m.groups())
+            return f'I\'m not sure what you mean by "{it}". What should I {" ".join(filter(None, (verb, particle)))}?'
+    return None
+
+
 def question(tool: Tool, args: dict, command: str, steps=()) -> str | None:
     """What to ask before this call runs, or None when it fits the user's words."""
     if tool.name == "write_file" and not args.get("append") and appends_to(args, command):
@@ -178,6 +250,9 @@ def question(tool: Tool, args: dict, command: str, steps=()) -> str | None:
         removed = any(s.tool == "forget" and (s.result or {}).get("ok") for s in steps)
         if thing is not None and not removed:
             return _entry_question(tool, thing)
+    if tool.new_time is not None and (value := args.get(tool.new_time)):
+        if q := _time_question(value, tool, command, steps):
+            return q
     if tool.changes_path is not None:
         return _target_question(tool, args, command, steps)
     return None
