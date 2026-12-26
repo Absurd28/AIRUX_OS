@@ -262,6 +262,39 @@ def test_a_time_from_a_lookup_counts(home, tmp_path):
     assert "When is it?" in ask("2026-11-20 15:00", [])         # nothing was looked up
 
 
+def tomorrow(clock: str) -> str:
+    return f"{dt.date.today() + dt.timedelta(days=1)} {clock}"
+
+
+def test_another_time_than_the_user_said_asks_and_yes_sets_the_right_one(home, tmp_path):
+    """9B, 2026-12-26: "At 9pm tomorrow" became today's date; only an unreadable format stopped it."""
+    orch, llm, executed = make(home, tmp_path, [
+        route("assistant", "remind"), call("add_reminder", text="lock the door", when="in 2 minutes"),
+        route("assistant", "remind"), call("add_reminder", text="lock the door", when=tomorrow("21:00")),
+        reply("It is set.")])
+    first = orch.handle("At 9pm tomorrow remind me to lock the door.")
+    day = dt.date.today() + dt.timedelta(days=1)
+    assert first.kind == "ask" and f"Did you mean {day:%A} {day.day} {day:%B} at 21:00?" in first.reply
+    assert executed == [] and orch.vault.by_kind("schedule") == [] and not guard.claims_done(first.reply)
+    orch.handle("Yes.")
+    entry, = orch.vault.by_kind("schedule")
+    assert executed == ["add_reminder"] and entry.event_time.startswith(f"{day}T21:00")
+
+
+def test_a_wrong_time_after_yes_is_still_stopped(home, tmp_path):
+    wrong = call("add_reminder", text="lock the door", when=tomorrow("20:00"))
+    orch, _, executed = make(home, tmp_path, [route("assistant", "x"), wrong, route("assistant", "x"), wrong])
+    orch.handle("At 9pm tomorrow remind me to lock the door.")
+    assert orch.handle("Yes.").kind == "ask" and executed == []
+
+
+def test_an_event_on_another_day_asks(home, tmp_path):
+    orch, _, executed = make(home, tmp_path, [
+        route("assistant", "add"), call("add_event", title="Lab meeting", start=f"{dt.date.today()} 23:59")])
+    turn = orch.handle("Add an event called lab meeting tomorrow at 11am.")
+    assert executed == [] and turn.kind == "ask" and "that isn't the time you said" in turn.reply
+
+
 # ---------- a command is not small talk ----------
 
 @pytest.mark.parametrize("chat", ["thanks", "smalltalk", "greeting", "about"])

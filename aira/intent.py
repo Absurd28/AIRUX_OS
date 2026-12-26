@@ -10,7 +10,8 @@ from the user's own words (never the model's):
      picked from several matches or without looking, AIRA asks which one. A folder is never taken for
      a file the user named, nor a file for a folder.
   3. The time must be the user's. A new reminder or event whose time is in neither the user's words nor
-     something looked up in this run is a made-up time: AIRA asks when.
+     something looked up in this run is a made-up time: AIRA asks when. And when the words do give a
+     day or an hour ("9pm tomorrow"), the entry must be set for that one (tools/saidtime.py).
   4. A command is not small talk. When the router takes "delete it" for a thank-you, AIRA asks what to
      delete instead of answering "happy to help".
 """
@@ -21,6 +22,7 @@ import re
 from pathlib import Path
 
 from .tools.base import Tool, ToolError, expand
+from .tools.saidtime import conflict, spoken
 from .tools.timeparse import NUMBER_WORDS, WEEKDAYS, parse_when
 
 # ---------------- rule 1: the target must be there ----------------
@@ -204,8 +206,23 @@ def _looked_up_time(value: str, steps) -> bool:
                for s in steps if (s.result or {}).get("ok"))
 
 
+def _other_time_question(value: str, command: str) -> str | None:
+    """The user gave a time and the call has another one."""
+    try:
+        at = parse_when(value)
+    except ValueError:
+        return None   # the entity check asks about a time it cannot read
+    wrong, meant = conflict(command, at)
+    if not wrong:
+        return None
+    ask = f"Did you mean {spoken(meant)}?" if meant else "Please tell me again with the day and the time. When should it be?"
+    return f"I was about to use {spoken(at)}, but that isn't the time you said. {ask}"
+
+
 def _time_question(value: str, tool: Tool, command: str, steps) -> str | None:
-    if SAYS_WHEN.search(command) or _looked_up_time(value, steps):
+    if SAYS_WHEN.search(command):
+        return _other_time_question(value, command)
+    if _looked_up_time(value, steps):
         return None
     if tool.name != "add_reminder":
         return "Please tell me again with the time. When is it?"

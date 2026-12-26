@@ -27,6 +27,7 @@ from .swarm.workers import WorkerPool
 from .tools import build_registry
 from .tts import FEMALE_VOICES
 from .tools.base import AGENTS, Registry
+from .tools.saidtime import SPOKEN, from_spoken
 
 ROUTER_RULES = """You are AIRA's orchestrator. Split the user's command into tasks for these agents:
 {agents}
@@ -79,10 +80,10 @@ MEMORY_COMMAND = re.compile(r"^\W*(?:(?:hey |ok |okay )?aira,?\s+)?(?:please\s+)
 # (Research), so the search never appeared in the browser
 BROWSER_COMMAND = re.compile(r"\b(?:in|open|launch|start|use|with)\s+(?:the\s+|my\s+|a\s+)?(?:web\s+)?"
                              r"(?:browser|neox)\b", re.I)
-# "yes" to AIRA's own "Did you mean ~/x?" (the entity check's suggestion): the user picks the path
+# "yes" to AIRA's own "Did you mean ~/x?" (layer 2's suggestion): the user picks the path, or the time
 YES = re.compile(r"^\W*(?:yes|yeah|yep|yup|correct|right|exactly|that one|that's (?:it|right|the one))"
                  r"(?:[\s,!.]+(?:please|that one|that's (?:it|right)|do it|go ahead|aira|boss))*\W*$", re.I)
-SUGGESTION = re.compile(r"Did you mean (\S+)\?")
+SUGGESTION = re.compile(rf"Did you mean (\S+|{SPOKEN})\?", re.I)
 SUGGESTION_TTL = 300.0   # seconds a "Did you mean" question stays open
 
 
@@ -178,14 +179,16 @@ class Orchestrator:
         return self.llm.chat(msgs, self.router_schema, slot=0, max_tokens=300).data or {}
 
     def handle(self, command: str) -> Turn:
-        # a "yes" to "Did you mean ~/x?" runs the earlier request again with the path the user just
-        # confirmed. The path is the user's choice now, not a guess, and it still passes every guard layer.
+        # a "yes" to "Did you mean ~/x?" runs the earlier request again with the path (or time) the user just
+        # confirmed. It is the user's choice now, not a guess, and it still passes every guard layer.
         sugg, self._suggestion = self._suggestion, None
         base = command
         if sugg and YES.match(command) and time.monotonic() - sugg[2] < SUGGESTION_TTL:
             base = sugg[0]
-            turn = self._handle(f"{base} (the path is {sugg[1]})")
-            turn.notes.append(f"user confirmed the suggested path {sugg[1]}")
+            at = from_spoken(sugg[1])
+            kind, value = ("time", f"{at:%Y-%m-%d %H:%M}") if at else ("path", sugg[1])
+            turn = self._handle(f"{base} (the {kind} is {value})")
+            turn.notes.append(f"user confirmed the suggested {kind} {value}")
             turn.command = command
         else:
             turn = self._handle(command)
