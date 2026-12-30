@@ -1,6 +1,6 @@
 # AIRUX 0.2: known issues
 
-What is known to be missing, weak or untested in 0.1. Evaluation numbers are in docs/EVAL.md.
+What is known to be missing, weak or untested in 0.2. Evaluation numbers are in docs/EVAL.md.
 The phase each issue was found in is in brackets.
 
 ## Not built or cut
@@ -132,6 +132,10 @@ The phase each issue was found in is in brackets.
 - **Real-time checks fail open.** A program waits at most 1 s for its verdict; if a scan takes
   longer, the program runs and is scanned right after. If phagosd stops, the kernel lets
   everything run.
+- **AIRUX 0.1: installing to a disk can fail** ("Installation Failed ... calamares-sources-media failed to finish").
+  Phagos paused the new system's own programs, which the installer runs below /tmp. Fixed in 0.2 (Phagos 0.1.1): programs
+  of a disk that root mounted there are accepted, anything else in a temporary folder is still suspicious. On 0.1, stop
+  Phagos before you start the installer (`sudo systemctl stop phagosd`; not tested on 0.1).
 - **Behaviour monitoring samples every 2 s,** so a fast ransomware gets a few seconds of work
   before it is paused: in the QEMU check a simulator rewriting about 50 files a second was paused
   after 136 of its 400 test files (about 3 s). Decoy files stop it at once when it reaches one.
@@ -139,6 +143,9 @@ The phase each issue was found in is in brackets.
   written files waiting for a scan, and skips the rest (in a test with 60,000 writes, about 10,000
   were skipped). They are still checked when someone runs them. This keeps program starts fast:
   holding every write event once exhausted the open files and froze all program starts in a VM.
+- **The 2B model can mix up what a right number means.** On the installed 0.2 she said "about 20 GiB of free space out of
+  30 GiB, which is a solid 29% available"; 29% was the used part. The reply checker compares the numbers with the
+  tool's result, not the words around them.
 - **On the 2B model, AIRA's answers about Phagos are often the raw tool output** ("Here is what
   security returned: ...") because her own wording fails the reply checker; once she ran "status"
   when asked to scan. Bigger tiers word it properly.
@@ -241,7 +248,7 @@ The phase each issue was found in is in brackets.
 
 ## Task Manager and AIROX Connect
 
-- **Same network only.** AIROX Connect 0.1 refuses connections from anything but private,
+- **Same network only.** AIROX Connect refuses connections from anything but private,
   link-local and loopback addresses. Reaching the PC from other networks (planned: a Tor onion
   service, no account or port forwarding) is not built yet.
 - **Android 10 or newer.** The PC accepts only TLS 1.3, which Android has from version 10. There is

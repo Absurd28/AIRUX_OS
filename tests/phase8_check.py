@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Phase 8 check: the ISO boots in QEMU, installs to disk, and AIRA answers by voice.
 
-Stages (run as root; the install in between is driven through scripts/qemu_ctl.py):
+Stages (run as root):
   phase8_check.py live        boot the ISO; check AIRUX branding, AIRA packages and services
-  (install with Calamares: erase disk, user from tests/phase8_vm.toml, log in automatically)
+  phase8_check.py install     after "live": install with Calamares by mouse and keyboard (erase the VM's disk, user from
+                              tests/phase8_vm.toml, log in automatically). --patch: with this checkout's Phagos
   phase8_check.py installed   boot the installed disk (no ISO); check the installed system, then
                               speak a command into AIRA (aira-voice --file, as the logged-in user),
                               capture the VM's audio output, and transcribe it on the host.
@@ -29,8 +30,8 @@ import qemu_ctl as vm  # noqa: E402
 
 WORK = Path(os.environ.get("AIRUX_WORK", "/srv/airux-work"))
 D = WORK / "build" / "vm"
-ISO = WORK / "build" / "iso" / "airux-0.1-amd64.hybrid.iso"
-DISK = D / "airux.qcow2"
+ISO = Path(os.environ.get("AIRUX_ISO") or WORK / "build" / "iso" / "airux-0.2-amd64.hybrid.iso")
+DISK = Path(os.environ.get("AIRUX_DISK") or D / "airux.qcow2")
 _VM_ACCOUNT = REPO / "tests" / "phase8_vm.toml"   # git-ignored; see phase8_vm.example.toml
 ACCOUNT = tomllib.loads((_VM_ACCOUNT if _VM_ACCOUNT.exists() else _VM_ACCOUNT.with_name("phase8_vm.example.toml"))
                         .read_text())
@@ -131,6 +132,68 @@ def trim_speech(src: Path, dst: Path) -> float:
     return len(out) / 16000
 
 
+def stage_install(patch: bool) -> int:
+    if patch:
+        for f in ("__init__.py", "features.py", "procmon.py", "daemon.py"):
+            vm.put(D, REPO / "phagos" / f, f"/usr/lib/phagos/phagos/{f}")
+        sh("systemctl restart phagosd")
+        time.sleep(15)
+    print("phagos:", sh("systemctl is-active phagosd; phagos status 2>&1 | head -4")["out"].split("\n"))
+
+    def click(x: int, y: int, then: float) -> None:
+        vm.click(D, x, y)
+        time.sleep(then)
+
+    def fill(x: int, y: int, text: str) -> None:
+        click(x, y, 0.5)
+        vm.key(D, "ctrl-a")
+        vm.type_text(D, text)
+        time.sleep(0.5)
+    ended = "grep -hoE 'Installation failed.*|failed to finish.*|onInstallationFailed|Skipping non-emergency' /root/.cache/calamares/session.log | sort -u"
+    mounted = lambda: sh("mount | grep -c calamares-root")["out"].strip() != "0"
+    click(174, 40, 0.12)                                             # the installer's icon on the desktop
+    click(174, 40, 30)
+    for wait in (5, 4, 6):                                           # Welcome, Location, Keyboard
+        click(1008, 695, wait)
+    click(335, 165, 5)                                               # Partitions: erase the VM's disk
+    click(1008, 695, 5)
+    for x, y, key in ((428, 145, "full_name"), (428, 205, "login"), (428, 265, "hostname"), (428, 325, "password"), (634, 325, "password")):
+        fill(x, y, ACCOUNT[key])
+    click(335, 389, 2)                                               # log in automatically
+    click(1008, 695, 5)
+    vm.shot(D, D / "install-summary.png")
+    click(1008, 725, 3)
+    t0 = time.monotonic()
+    while not mounted():
+        if time.monotonic() - t0 > 120:
+            vm.shot(D, D / "install-end.png")
+            print("FAIL (install): it did not start")
+            return 1
+        time.sleep(3)
+    failed = ""
+    while mounted() and not failed and time.monotonic() - t0 < 1800:
+        time.sleep(5)
+        failed = sh(ended)["out"].strip()
+    took = time.monotonic() - t0
+    time.sleep(8)
+    sh("sync")
+    vm.shot(D, D / "install-end.png")
+    paused = sh("journalctl -b -u phagosd --no-pager -o cat | grep 'paused /tmp/calamares'")["out"].strip()
+    # the other side of it: a program that root merely put in /tmp is still paused
+    sh("mkdir -p /tmp/not-a-system/usr/bin && cp /usr/bin/sleep /tmp/not-a-system/usr/bin/apt-get && "
+       "(setsid /tmp/not-a-system/usr/bin/apt-get 300 >/dev/null 2>&1 &)")
+    state = ""
+    for _ in range(30):
+        state = sh("ps -o stat= -p $(pgrep -f '^/tmp/not-a-system')")["out"].strip()
+        if state.startswith("T"):
+            break
+        time.sleep(3)
+    ok = not failed and not mounted() and not paused and state.startswith("T")
+    print(f"{'PASS' if ok else 'FAIL'} (install): {took:.0f}s; failed: {failed or 'no'}; paused by Phagos: {paused or 'nothing'}; "
+          f"a program in /tmp that is no system: {'paused' if state.startswith('T') else 'NOT paused ' + state}")
+    return 0 if ok else 1
+
+
 def stage_installed() -> int:
     vm.stop(D)
     time.sleep(3)
@@ -203,4 +266,5 @@ def stage_installed() -> int:
 
 if __name__ == "__main__":
     stage = sys.argv[1] if len(sys.argv) > 1 else ""
-    sys.exit(stage_live() if stage == "live" else stage_installed() if stage == "installed" else 2)
+    sys.exit(stage_live() if stage == "live" else stage_install("--patch" in sys.argv) if stage == "install"
+             else stage_installed() if stage == "installed" else 2)

@@ -101,6 +101,8 @@ kde-spectacle
 ark
 gwenview
 okular
+# the music player AIRA uses for your own music (MPRIS)
+elisa
 partitionmanager
 
 # --- hardware: firmware the kernel's drivers load (Wi-Fi, Bluetooth, GPUs, laptop audio, cameras)

@@ -7,10 +7,10 @@ windowPlacement: center
 strings:
     productName:         AIRUX
     shortProductName:    AIRUX
-    version:             0.1
-    shortVersion:        0.1
-    versionedName:       AIRUX 0.1
-    shortVersionedName:  AIRUX 0.1
+    version:             0.2
+    shortVersion:        0.2
+    versionedName:       AIRUX 0.2
+    shortVersionedName:  AIRUX 0.2
     bootloaderEntryName: AIRUX
     productUrl:          file:///usr/share/doc/aira/README.md
     supportUrl:          file:///usr/share/doc/aira/README.md

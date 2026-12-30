@@ -1,9 +1,9 @@
-# Running AIRUX 0.1 from a USB stick
+# Running AIRUX 0.2 from a USB stick
 
 ## What you need
 
 - A USB stick of 8 GB or more. **Everything on it is erased.**
-- The ISO, `airux-0.1-amd64.hybrid.iso` (4.66 GB). It is built in WSL at
+- The ISO, `airux-0.2-amd64.hybrid.iso` (4.69 GB). It is built in WSL at
   `/srv/airux-work/build/iso/`; from Windows open
   `\\wsl.localhost\Debian\srv\airux-work\build\iso\` in File Explorer and copy the ISO and
   `SHA256SUMS` somewhere local (for example Downloads).
@@ -16,7 +16,7 @@
 Windows PowerShell:
 
 ```powershell
-Get-FileHash .\airux-0.1-amd64.hybrid.iso -Algorithm SHA256
+Get-FileHash .\airux-0.2-amd64.hybrid.iso -Algorithm SHA256
 ```
 
 Linux:
@@ -38,7 +38,7 @@ reliably.
 **Linux**: find the stick with `lsblk` (here `/dev/sdX`; make sure it is the stick), then:
 
 ```bash
-sudo dd if=airux-0.1-amd64.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=airux-0.2-amd64.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 ## 3. Boot from it
@@ -94,4 +94,4 @@ download it with `aira-models`; she asks you first.
 | No microphone input | Pick the input device under the volume icon. Then run `arecord -l`. |
 
 On a machine with an NVIDIA GPU, the ISO uses the open-source `nouveau` driver and runs the model
-on the CPU. NVIDIA's driver is not included in 0.1 (see KNOWN_ISSUES.md).
+on the CPU. NVIDIA's driver is not included in 0.2 (see KNOWN_ISSUES.md).

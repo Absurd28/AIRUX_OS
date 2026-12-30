@@ -1,5 +1,5 @@
 #!/bin/sh
-# AIRUX 0.1 live image: Debian 13 (trixie), KDE Plasma 6 (Windows 11 layout), Calamares, AIRA.
+# AIRUX 0.2 live image: Debian 13 (trixie), KDE Plasma 6 (Windows 11 layout), Calamares, AIRA.
 # Areas: main, non-free-firmware (firmware for Wi-Fi, GPUs, CPUs, audio), and contrib + non-free so
 # AIRUX Drivers can install NVIDIA's driver (nvidia-open-kernel-dkms is in contrib). Nothing from
 # contrib that downloads at build time is installed (firmware-b43-installer and the like are not
@@ -15,9 +15,9 @@ lb config noauto \
     --apt-recommends false \
     --security true \
     --updates true \
-    --image-name airux-0.1 \
-    --iso-application "AIRUX 0.1" \
+    --image-name airux-0.2 \
+    --iso-application "AIRUX 0.2" \
     --iso-publisher "AIRUX" \
-    --iso-volume "AIRUX 0.1" \
+    --iso-volume "AIRUX 0.2" \
     --bootappend-live "boot=live components quiet splash hostname=airux username=airux user-fullname=AIRUX user-default-groups=audio,cdrom,dip,floppy,video,plugdev,netdev,bluetooth,sudo,aira locales=en_US.UTF-8" \
     "${@}"

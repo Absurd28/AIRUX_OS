@@ -1,4 +1,4 @@
-# AIRUX 0.1 demo: five spoken commands on real hardware
+# AIRUX 0.2 demo: five spoken commands on real hardware
 
 Boot the USB stick (docs/USB.md); the live session is enough. Wait until AIRA's status says
 "idle". Speak each command with **Ctrl+Space** (press, speak, press again). Fill in the table as

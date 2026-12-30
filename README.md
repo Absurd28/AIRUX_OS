@@ -145,14 +145,13 @@ The model tier is picked automatically from total memory (RAM plus VRAM):
 
 ## 📦 Installation guide
 
-> **Download AIRUX 0.1** from the website, [bytedock.pages.dev](https://bytedock.pages.dev/download/)
-> (the 4.66 GB ISO is hosted on [SourceForge](https://sourceforge.net/projects/airux/files/0.1/),
-> as GitHub limits release files to 2 GB). Or build it yourself with
+> **Download AIRUX 0.2** from [SourceForge](https://sourceforge.net/projects/airux/files/0.2/)
+> (4.69 GB; GitHub limits release files to 2 GB). Or build it yourself with
 > [Build from source](#%EF%B8%8F-build-from-source).
 
 ### Step 1: Check the ISO
 
-Download `airux-0.1-amd64.hybrid.iso` and `SHA256SUMS` into the same folder (a build writes both),
+Download `airux-0.2-amd64.hybrid.iso` and `SHA256SUMS` into the same folder (a build writes both),
 then check that they match.
 
 ```bash
@@ -160,7 +159,7 @@ sha256sum -c SHA256SUMS            # Linux
 ```
 
 ```powershell
-Get-FileHash .\airux-0.1-amd64.hybrid.iso -Algorithm SHA256   # Windows
+Get-FileHash .\airux-0.2-amd64.hybrid.iso -Algorithm SHA256   # Windows
 ```
 
 ### Step 2: Write it to a USB stick (8 GB or larger; it will be erased)
@@ -172,7 +171,7 @@ Get-FileHash .\airux-0.1-amd64.hybrid.iso -Algorithm SHA256   # Windows
 - **Linux:** find the stick with `lsblk`, then run (double-check `/dev/sdX`):
 
   ```bash
-  sudo dd if=airux-0.1-amd64.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
+  sudo dd if=airux-0.2-amd64.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
   ```
 
 ### Step 3: Boot from the stick
@@ -243,7 +242,7 @@ If you already run Debian 13 (trixie), build the two packages ([Build from sourc
 steps 1–5), then:
 
 ```bash
-sudo apt install ./aira_0.1.0_amd64.deb ./aira-models-base_0.1.0_all.deb
+sudo apt install ./aira_0.2.0_amd64.deb ./aira-models-base_0.2.0_all.deb
 ```
 
 This installs AIRA's model services (`aira-llm`, `aira-embed`, `aira-stt`), the reminder daemon,
@@ -299,7 +298,7 @@ scripts/ci_lint.sh        # line endings, shellcheck, Python/JSON/TOML, launcher
 
 ```bash
 sudo bash scripts/build_deb.sh      # -> /srv/airux-work/build/deb/*.deb
-sudo bash scripts/build_iso.sh      # -> /srv/airux-work/build/iso/airux-0.1-amd64.hybrid.iso
+sudo bash scripts/build_iso.sh      # -> /srv/airux-work/build/iso/airux-0.2-amd64.hybrid.iso
 ```
 
 **7. Try it in a window, or test the image in QEMU (optional)**
@@ -416,7 +415,7 @@ docs/            architecture, USB guide, demo, evaluation reports
 - [ ] AIROX Connect from other networks (a Tor onion service: no account, no port forwarding)
 - [ ] AIROX Connect for iOS
 - [ ] Real-hardware validation across more laptops
-- [ ] "Hey AIRA" wake word (openWakeWord)
+- [x] "Hey AIRA" wake word (openWakeWord)
 - [ ] Optional NVIDIA driver in the image
 - [ ] Legacy BIOS installs
 - [x] Prebuilt ISO downloads ([the website](https://bytedock.pages.dev/download/))
@@ -446,5 +445,5 @@ AIRUX's own code is released under the **[MIT License](LICENSE)**. Bundled third
 in **[LICENSES.md](LICENSES.md)**.
 
 <div align="center">
-<sub>Built by <a href="https://github.com/Absurd28">Aryan Mitra</a> · AIRUX 0.1</sub>
+<sub>Built by <a href="https://github.com/Absurd28">Aryan Mitra</a> · AIRUX 0.2</sub>
 </div>
