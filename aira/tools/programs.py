@@ -7,7 +7,7 @@ import time
 
 import psutil
 
-from .. import autostart
+from .. import autostart, music
 from . import levels
 from .base import I, Registry, Risk, S, Tool, ToolError
 from .match import and_, match, which
@@ -51,7 +51,13 @@ def controls(action: str, level: int | None = None) -> dict:
         if action == "pause" and before["status"] != "Playing":
             return {"before": before, "after": before}         # nothing plays: pressing could start it
         if before["status"] != MUSIC[action]:                  # already so: nothing to press
-            levels.media(action)
+            try:
+                levels.media(action)
+            except ToolError as exc:
+                if action not in ("next", "previous"):
+                    raise
+                if action == "previous" or music.another() is None:      # the end of what the player has
+                    raise ToolError(f"there is no {'other' if action == 'next' else 'earlier'} song in the player") from exc
         after = _player(lambda p: p["status"] == MUSIC[action] if MUSIC[action] else _song(p) != _song(before))
         if not MUSIC[action] and _song(after) != _song(before) and after["status"] != "Playing":
             levels.media("play")                               # a player that had stopped goes to the next song without playing it

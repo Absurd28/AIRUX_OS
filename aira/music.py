@@ -121,13 +121,28 @@ def _playing(songs: list[Path]) -> dict | None:
     return next((s for s in state() if s["player"].startswith("elisa") and s["status"] == "Playing" and _is_one_of(s, songs)), None)
 
 
+def _list_file() -> Path:
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "aira-music.m3u8"
+
+
+def another() -> dict | None:
+    """At the end of the songs that AIRA started: the others, from the beginning. None if something else plays, or there are no others."""
+    songs = in_list(_list_file()) if _list_file().is_file() else []
+    now = next((s for s in state() if s["player"].startswith("elisa") and _is_one_of(s, songs)), None)
+    if now is None:
+        return None
+    at = next((i for i, s in enumerate(songs) if _is_one_of(now, [s])), 0)
+    rest = songs[at + 1:] + songs[:at]
+    return play(folder().name, [*rest, songs[at]]) if rest else None
+
+
 def play(name: str, songs: list[Path], shuffle: bool = False) -> dict:
     """Starts them in the music player and waits until it says that one of them plays."""
     player = shutil.which("elisa")
     if player is None:
         raise ToolError("there is no music player that I can start; Elisa would be one")
     chosen = random.sample(songs, min(len(songs), MOST_SONGS)) if shuffle else songs[:MOST_SONGS]
-    keep = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "aira-music.m3u8"
+    keep = _list_file()
     keep.write_text("#EXTM3U\n" + "\n".join(map(str, chosen)) + "\n", "utf-8")
     for other in state():
         if other["status"] == "Playing":                    # two at once is noise

@@ -303,6 +303,26 @@ def test_pause_never_starts_a_stopped_player(home, tmp_path, sound):
     assert "Song 1 by Band is playing" in orch.handle("next song").reply and sound["log"] == ["next", "play"]
 
 
+def test_the_last_song_is_followed_by_the_others(home, tmp_path, sound, monkeypatch):
+    """Seen on the 0.2 ISO: "play something else" at the end of a folder gave the player's own error."""
+    from aira import music
+    songs = [tmp_path / f"{n}.wav" for n in "abc"]
+    for s in songs:
+        s.write_bytes(b"x")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    (tmp_path / "aira-music.m3u8").write_text("#EXTM3U\n" + "\n".join(map(str, songs)) + "\n")
+    url, played = {"now": songs[2].as_uri()}, []
+    monkeypatch.setattr(music, "state", lambda: [{"player": "elisa", "status": "Playing", "artist": "", "title": "c", "url": url["now"]}])
+    monkeypatch.setattr(music, "play", lambda name, s, shuffle=False: played.append(s) or sound.update(song=7) or {"ok": True})
+    ends = levels.media
+    monkeypatch.setattr(levels, "media", lambda a, level=None: (_ for _ in ()).throw(ToolError("No player could handle this command")) if a in ("next", "previous") else ends(a, level))
+    orch, _, _ = make(home, tmp_path, [])
+    assert "Song 7 by Band is playing" in orch.handle("next song").reply and played == [[songs[0], songs[1], songs[2]]]
+    assert "no earlier song" in orch.handle("previous song").reply
+    url["now"] = "file:///elsewhere/x.wav"                              # the user's own list in the player: AIRA leaves it alone
+    assert "no other song" in orch.handle("next song").reply and len(played) == 1
+
+
 def test_no_player_is_said_plainly(home, tmp_path, sound):
     sound["player"] = ""
     orch, _, _ = make(home, tmp_path, [])

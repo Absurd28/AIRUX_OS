@@ -1,6 +1,7 @@
 """Talking without the talk key: what counts as her name, as a yes, as a stop, and what is not for her."""
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -360,6 +361,16 @@ def test_the_listener_only_opens_her(monkeypatch, tmp_path):
 def test_what_opens_her(raw, hinted, score, rest):
     from aira import wake
     assert wake.opens(raw, score, lambda: hinted) == rest
+
+
+def test_a_panel_that_closes_while_it_opens_is_not_waited_for(monkeypatch):
+    """Seen on the 0.2 ISO: the listener was deaf for the rest of the 45 seconds."""
+    from aira import listener as li
+    seen = iter([False, True, True, False])
+    monkeypatch.setattr(li.time, "sleep", lambda s: None)
+    monkeypatch.setattr(li.hands_free, "panel_open", lambda: next(seen))
+    monkeypatch.setattr(li.hands_free, "folder", lambda: Path("/nowhere"))
+    assert li.tell_panel("open the browser") is False and next(seen, "all read") == "all read"
 
 
 def test_the_listener_listens_only_if_it_was_turned_on_and_no_panel_is_open(monkeypatch, tmp_path):

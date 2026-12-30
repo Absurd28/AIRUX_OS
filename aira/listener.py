@@ -28,11 +28,14 @@ def open_panel() -> None:
 
 
 def tell_panel(said: str) -> bool:
-    end = time.monotonic() + OPENING
+    end, opened = time.monotonic() + OPENING, False
     while time.monotonic() < end:
         time.sleep(0.4)
         if not hands_free.panel_open():
+            if opened:                    # closed again before it was ready: listen for the next call at once
+                return False
             continue
+        opened = True
         try:
             port, token = (hands_free.folder() / "shell.token").read_text().split()
             req = urllib.request.Request(f"http://127.0.0.1:{int(port)}/heard", data=json.dumps({"text": said}).encode(), headers={"X-AIRA-Token": token, "Content-Type": "application/json"})

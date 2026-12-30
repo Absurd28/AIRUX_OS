@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import fcntl
 import os
+import time
 from pathlib import Path
 
 
@@ -28,10 +29,12 @@ def hold_panel():
     """Kept by the panel for as long as it runs."""
     folder().mkdir(parents=True, exist_ok=True)
     f = (folder() / "shell.lock").open("w")
-    try:
-        fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
-    except OSError:
-        pass
+    for _ in range(50):                    # the listener may be looking (panel_open) at this very moment
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            break
+        except OSError:
+            time.sleep(0.02)
     return f
 
 
