@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from dataclasses import dataclass, field
 
 from . import citations, guard, intent
@@ -362,8 +363,13 @@ class SubAgent:
         # layer 6: no "done" unless a state change was read back
         mutations = [s for s in calls if s.mutating]
         if guard.on(6) and guard.claims_done(text) and not any(s.verified for s in mutations):
-            out.guard_events.append("L6 'done' claim without verified read-back removed")
-            text = guard.NOT_SURE + " I can't confirm that anything changed."
+            facts = guard.without_all_set(text) if ok_calls and not mutations else ""
+            if re.search(r"\w", facts) and not guard.claims_done(facts):
+                out.guard_events.append("L6 'all set' removed after a look-up")
+                text = facts
+            else:
+                out.guard_events.append("L6 'done' claim without verified read-back removed")
+                text = guard.NOT_SURE + " I can't confirm that anything changed."
         # layer 9: "the information is not there" is always said as "I'm not sure"
         normalised = guard.normalise_abstention(text) if guard.on(9) else text
         if normalised != text:

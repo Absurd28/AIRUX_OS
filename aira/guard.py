@@ -355,6 +355,17 @@ def claims_done(text: str) -> bool:
     return False
 
 
+ALL_SET = re.compile(r"(?P<lead>^|(?<=[.!?])\s+|\s*[,;\u2014\u2013-]\s*(?:so\s+|and\s+)?|\s+(?:so|and)\s+)you(?:['\u2019]re| are) all set\b[^.!?]*(?P<end>[.!?]*)", re.I)
+
+
+def without_all_set(text: str) -> str:
+    """The reply without the pleasantry "you're all set". After a look-up it is no claim that something was done, but
+    it must not sound like one either: the phrase goes, the facts stay."""
+    def cut(m: re.Match) -> str:
+        return (m["end"] or ".") if m["lead"].strip() or re.search(r"\w", m["lead"]) else ""
+    return ALL_SET.sub(cut, text).strip()
+
+
 # Layer 9 wording: a reply saying the information is not there is an abstention, and AIRA always
 # says so with the same phrase. Only phrases about missing *information* count; "there are no
 # uncommitted changes" is a grounded answer, not an abstention.

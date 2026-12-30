@@ -255,6 +255,28 @@ def test_check_reply_rules(home):
     assert any("path ~/data/x" in p for p in guard.check_reply("Saved to ~/data/x", ev))
 
 
+@pytest.mark.parametrize("said, kept", [
+    ("You've got plenty of room. No signs of trouble either. You're all set, Sam! 🚀", "You've got plenty of room. No signs of trouble either. 🚀"),
+    ("That's a comfortable buffer, so you're all set. Want to check the disk's health?", "That's a comfortable buffer. Want to check the disk's health?"),
+    ("Plenty of room — you’re all set!", "Plenty of room!"),
+    ("You're all set.", ""),
+    ("The alarm is set.", "The alarm is set."),
+])
+def test_all_set_is_taken_out(said, kept):
+    assert guard.without_all_set(said) == kept
+
+
+def test_all_set_after_a_lookup_keeps_the_answer(home, tmp_path):
+    """Seen on the installed 0.2: the right answer was thrown away because it ended with "all set"."""
+    orch, _, _ = make(home, tmp_path, [route("system", "disk"), call("disk_usage", path="~"), reply("You have plenty of room. You're all set, Sam!")])
+    assert orch.handle("How much disk space is free?").reply.startswith("You have plenty of room.")
+    # still no way to claim that something was done
+    for said in ("You're all set!", "You have plenty of room. I deleted the old files, so you're all set.", "I set it up. You're all set!"):
+        orch, _, _ = make(home, tmp_path, [route("system", "disk"), call("disk_usage", path="~"), reply(said)])
+        out = orch.handle("How much disk space is free?").reply
+        assert "can't confirm" in out and "set" not in out and "deleted" not in out
+
+
 def test_claims_done():
     assert guard.claims_done("Done. I deleted it.")
     assert not guard.claims_done("I couldn't delete it.")
