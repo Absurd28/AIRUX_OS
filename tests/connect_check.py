@@ -2,6 +2,7 @@
 """AIROX Connect end to end: AIRUX in QEMU + the Android app in the emulator. Run as root in WSL.
 
   connect_check.py --boot      boot the ISO (airox-connect and airux-taskmgr installed in it)
+  --patch                      with --boot: this checkout's AIRA and airox-connect (AIRUX_CONNECT_DEB) instead of the ISO's
   connect_check.py             use the VM that is already running (tests/desktop_check.py helpers)
 
 The app's instrumented test (../AIROX_Connect, org.airux.connect.E2E) drives the phone; this
@@ -18,7 +19,9 @@ the emulator reaches them at 10.0.2.2 through Windows. Pass needs every line:
                delay, and a tap lands on it
   8 alerts     a 1-minute reminder asked by the phone arrives as a phone notification; AIRA's own
                confirmation answered on the phone runs the delete
-  9 refuse     no token, a wrong token and a wrong certificate pin are refused (a non-LAN address
+  9 new        what AIRA learned in phase 10: the list of skills, reminders, a document saved to the phone, sources, and running work
+               with a working Stop (a stand-in takes Claude Code's place)
+ 10 refuse     no token, a wrong token and a wrong certificate pin are refused (a non-LAN address
                and a reused code: tests/connect_wsl_check.py)
 """
 from __future__ import annotations
@@ -55,6 +58,8 @@ for _name in ("gexec", "put", "get", "key", "click", "shot", "type_text"):
 # the Windows home folder seen from WSL: this repository is on the Windows side, below it
 WIN = os.environ.get("WIN_HOME", "/".join(str(REPO).split("/")[:5]))
 ADB = os.environ.get("ADB", f"{WIN}/AppData/Local/Android/Sdk/platform-tools/adb.exe")
+# a quick look at some steps only, such as AIROX_TESTS=t01_pair,t08_touchpad_media,t09_screen (the others then count as failed)
+ONLY = ",".join("org.airux.connect.E2E#" + t for t in os.environ.get("AIROX_TESTS", "").split(",") if t)
 APP = Path(os.environ.get("AIROX_CONNECT", REPO.parent / "AIROX_Connect")) / "app" / "build" / "outputs" / "apk"
 VOICE = Path(os.environ.get("AIRUX_WORK", "/srv/airux-work")) / "build" / "vm" / "demo1.wav"
 SHOTS = D
@@ -206,14 +211,14 @@ def react(step: str) -> None:
     elif step == "second_screen":
         # KDE's "Screen Sharing" chooser, the first time: the person at the PC picks "New Virtual Output"
         for i in range(60):
-            if "Virtual-virtual" in user("kscreen-doctor -o 2>/dev/null"):
+            outs = user("kscreen-doctor -o 2>/dev/null | sed 's/\\x1b\\[[0-9;]*m//g' | grep -E 'Output|Geometry'")
+            if "Virtual-virtual" in outs:
+                facts["outputs"] = " ".join(outs.split())
                 break
             if answer_dialog("Screen Sharing", 142, 155):    # the "New Virtual Output" tile
                 print("  (PC: chose New Virtual Output)", flush=True)
-                time.sleep(3)
+                time.sleep(2)
             time.sleep(1)
-        time.sleep(45)
-        phone_shot("second-screen-45s")
         print("  [phone stream log] " + " | ".join(l.split(": ", 1)[-1] for l in
               adb("logcat", "-d", "-s", "AIROXStream:I").splitlines() if "AIROXStream" in l)[-600:], flush=True)
     elif step == "second_screen_wait":
@@ -222,10 +227,11 @@ def react(step: str) -> None:
         time.sleep(1)
         phone_shot("second-screen")
         outs = user("kscreen-doctor -o 2>/dev/null | sed 's/\\x1b\\[[0-9;]*m//g' | grep -E 'Output|Geometry'")
-        facts["outputs"] = " ".join(outs.split())
+        if "Virtual-virtual" in outs:
+            facts["outputs"] = " ".join(outs.split())
     elif step == "stream_tapped":
         x, y = cursor()
-        m = re.search(r"Virtual-virtual\S*\s+\S+\s+\S+\s+Geometry: (\d+),(\d+) (\d+)x(\d+)", facts.get("outputs", ""))
+        m = re.search(r"Virtual-virtual\S*(?:\s+\S+){0,2}\s+Geometry: (\d+),(\d+) (\d+)x(\d+)", facts.get("outputs", ""))
         if m:
             vx, vy, vw, vh = map(int, m.groups())
             inside = vx <= x < vx + vw and vy <= y < vy + vh
@@ -237,8 +243,22 @@ def react(step: str) -> None:
         check("alerts", gone == "gone", f"after 'yes' on the phone, ~/Documents/e2e-delete-me.txt is {gone}")
 
 
+    elif step == "work_running":
+        check("new", "4242" in user("pgrep -fa 'sleep 424[2]7' || true"), "the stand-in for Claude Code runs on the PC")
+        phone_shot("work")
+    elif step == "work_stopped":
+        time.sleep(2)
+        left = user("pgrep -f 'sleep 424[2]7' || true").strip()
+        check("new", not left, f"after Stop on the phone, nothing of it is left on the PC ({left or 'none'})")
+    elif step in ("skills_shown", "lists_shown", "document_shown", "sources_shown"):
+        phone_shot(step.split("_")[0])
+
+
 def on_result(key: str, val: str) -> None:
     facts[key] = val
+    if key.startswith("new_"):
+        check("new", val not in ("", "null", "false", "0"), f"{key[4:].replace('_', ' ')}: {val[:140]}")
+        return
     if key == "paired":
         check("pair", val not in ("", "null"), f"the app is connected to '{val}'")
     elif key in ("no_token", "wrong_token"):
@@ -290,6 +310,10 @@ def main() -> int:
         vm.qmp(D).cmd("human-monitor-command", **{"command-line": f"hostfwd_add n0 {rule}"})
     if boot:
         time.sleep(30)                    # AIRA, the shell and airox-connectd start at login
+    if "--patch" in sys.argv:
+        import phase10_check
+        phase10_check.patch()
+        user("systemctl --user restart 'app-aira*shell*@autostart.service' 2>/dev/null; true")
     deb = os.environ.get("AIRUX_CONNECT_DEB")            # a newer airox-connect than the ISO's, for a quick retest
     if deb:
         vm.put(D, Path(deb), "/tmp/airox-connect.deb")
@@ -308,6 +332,10 @@ def main() -> int:
          "systemd-run --user --collect --unit=sleeper-b sleep 4243; mkdir -p ~/Pictures ~/Documents; "
          "head -c 2000000 /dev/urandom > ~/Pictures/e2e.jpg; echo 'delete me' > ~/Documents/e2e-delete-me.txt; "
          "rm -f ~/Downloads/'AIROX Connect'/phone-photo*.jpg; printf 'from the PC 5678' | wl-copy >/dev/null 2>&1")
+    vm.put(D, REPO / "tests" / "connect_stand_in.py", "/tmp/claude")
+    user("mkdir -p ~/.local/bin ~/projects/LampShop; install -m755 /tmp/claude ~/.local/bin/claude; cd ~/projects/LampShop; "
+         "printf 'def total(a, b):\\n    return a - b\\n' > lamp.py; git init -q -b main 2>/dev/null; "
+         "printf '# Lamp plan\\n\\nThe lamp follows the sun.\\n' > ~/Documents/e2e-plan.md; rm -f ~/Documents/e2e-plan*.pdf")
     facts["e2e_sha"] = user("sha256sum ~/Pictures/e2e.jpg | cut -c1-64").strip()
     user("wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.6")
     facts["volume_before"] = str(volume())
@@ -360,7 +388,7 @@ def main() -> int:
             workers.append(t)
             t.start()
     threading.Thread(target=tail, daemon=True).start()
-    inst = subprocess.run([ADB, "shell", "am", "instrument", "-w", "-e", "class", "org.airux.connect.E2E",
+    inst = subprocess.run([ADB, "shell", "am", "instrument", "-w", "-e", "class", ONLY or "org.airux.connect.E2E",
                            "-e", "pairUri", shlex.quote(uri), "-e", "voiceWav", dev_voice, "-e", "pin", PIN,   # adb runs it in the phone's shell
                            "org.airux.connect.test/androidx.test.runner.AndroidJUnitRunner"],
                           capture_output=True, text=True, timeout=3600)
@@ -381,7 +409,7 @@ def main() -> int:
           f"(phone {facts.get('upload_sha256', '')[:12]}...)")
     shots = sorted(p.name for p in SHOTS.glob("connect-phone-*.png"))
     print(f"phone screenshots: {shots}")
-    items = ["pair", "aira", "tasks", "files", "clipboard", "input", "screen", "alerts", "refuse"]
+    items = ["pair", "aira", "tasks", "files", "clipboard", "input", "screen", "alerts", "new", "refuse"]
     print()
     for i in items:
         print(f"{'PASS' if results.get(i) and all(results[i]) else 'FAIL'} {i}")

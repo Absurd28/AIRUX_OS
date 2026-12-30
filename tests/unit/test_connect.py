@@ -293,3 +293,72 @@ def test_lists_and_stop_go_to_airas_own_address(svc, monkeypatch):
     posted = []
     monkeypatch.setattr(svc.aira, "post", lambda path, body, timeout=15: posted.append(path) or {"ok": True, "reminders": []})
     assert svc.aira.lists()["reminders"] == [] and svc.aira.stop_work() and posted == ["/lists", "/work/stop"]
+
+
+# ------------------------------------------------------------------ the pointer on the second screen
+class Kwin:
+    """KWin's pointer: a move that leaves the screens stops at the edge; the edge barrier wants a 100 px push between
+    screens and lets nothing through near a corner."""
+
+    def __init__(self, outs, at, barrier=100, corner=150):
+        self.outs, self.x, self.y, self.barrier, self.corner, self.pushed = outs, *at, barrier, corner, 0.0
+
+    def on(self, x, y):
+        return next((o for o in self.outs if o["x"] <= x < o["x"] + o["w"] and o["y"] <= y < o["y"] + o["h"]), None)
+
+    def motion(self, dx, dy):
+        o, x, y = self.on(self.x, self.y), self.x + dx, self.y + dy
+        cx, cy = min(max(x, o["x"]), o["x"] + o["w"] - 1), min(max(y, o["y"]), o["y"] + o["h"] - 1)
+        if (cx, cy) == (x, y) or self.on(x, y) is None:
+            self.x, self.y = cx, cy
+            self.pushed = 0.0 if (cx, cy) == (x, y) else self.pushed
+            return
+        self.pushed += abs(x - cx)
+        near_corner = min(cy - o["y"], o["y"] + o["h"] - 1 - cy) < self.corner
+        through = self.barrier == 0 or (self.pushed > self.barrier and not near_corner)
+        self.x, self.y = (x, y) if through else (cx, cy)
+        self.pushed = 0.0 if through else self.pushed
+
+
+@pytest.fixture
+def placer_of(monkeypatch):
+    """The helper runs on Debian's own Python with D-Bus; the pointer's arithmetic needs neither."""
+    import importlib
+    import sys
+    from unittest.mock import MagicMock
+    for name in ("dbus", "dbus.mainloop", "dbus.mainloop.glib", "gi", "gi.repository"):
+        monkeypatch.setitem(sys.modules, name, MagicMock())
+    monkeypatch.delitem(sys.modules, "airox_connect.portal_helper", raising=False)
+    helper = importlib.import_module("airox_connect.portal_helper")
+
+    def make(outs, at, **kw):
+        monkeypatch.setattr(helper, "outputs", lambda: outs)
+        kwin = Kwin(outs, at, **kw)
+        return kwin, helper.Placer(kwin)
+    yield make
+    sys.modules.pop("airox_connect.portal_helper", None)
+
+
+ONE = {"name": "Virtual-1", "x": 0, "y": 0, "w": 1280, "h": 800}
+BIG = {"name": "eDP-1", "x": 0, "y": 0, "w": 1920, "h": 1080}
+SECOND = {"name": "phone", "x": 1280, "y": 0, "w": 1920, "h": 1080}
+
+
+@pytest.mark.parametrize("barrier", [100, 0, 250])
+@pytest.mark.parametrize("at", [(320, 540), (0, 0), (1279, 799), (1280, 0), (3199, 1079), (2000, 500)])
+def test_a_tap_on_the_second_screen_lands_there(placer_of, at, barrier):
+    kwin, placer = placer_of([ONE, SECOND], at, barrier=barrier)
+    placer.place("phone", 0.5, 0.5)
+    assert abs(kwin.x - 2240) <= 1 and abs(kwin.y - 540) <= 1
+    placer.move("phone", 0.0, 1.0)
+    assert (round(kwin.x), round(kwin.y)) == (1280, 1079)
+
+
+def test_a_tap_with_three_screens_and_in_mirror_mode(placer_of):
+    third = {**SECOND, "x": 1920}
+    last = {"name": "phone", "x": 3840, "y": 0, "w": 1920, "h": 1080}
+    kwin, placer = placer_of([BIG, {**third, "name": "HDMI-1"}, last], (10, 10))
+    placer.place("phone", 0.25, 0.75)
+    assert abs(kwin.x - (3840 + 0.25 * 1919)) <= 1 and abs(kwin.y - 0.75 * 1079) <= 1
+    placer.place(None, 0.5, 0.5)                             # mirror mode: the leftmost screen
+    assert abs(kwin.x - 960) <= 1 and abs(kwin.y - 540) <= 1

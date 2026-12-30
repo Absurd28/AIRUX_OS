@@ -269,9 +269,7 @@ The phase each issue was found in is in brackets.
   lock; ending programs, sending files and power actions need a tap.
 - **"Stay connected" keeps a foreground service** (a silent notification) so alerts and approvals
   arrive when the app is closed; it uses some battery. It can be turned off in the app's settings.
-- **The automated end-to-end test's second-screen step is not reliable yet.** Run on its own it passes
-  (27–47 ms from the PC to the emulator's screen); in the full QEMU + emulator run the step that answers
-  KDE's "Screen Sharing" window for the first time can run out of time. The feature itself worked in
-  every run where the window was answered.
+- **AIROX Connect 0.1: a tap on the second screen lands on the PC's main screen.** KDE's edge barrier
+  held the pointer there. Fixed in 0.2 on the PC side, so the phone app needs no update for it.
 - **AIRA from the phone needs AIRA running on the PC** (her side panel's server). The phone says so
   when she is not.

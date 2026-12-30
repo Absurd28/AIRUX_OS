@@ -211,13 +211,18 @@ def outputs() -> list[dict]:
     return outs
 
 
+PUSH, PUSHES = 40, 8          # 320 px in small steps: more than the barrier, less than any screen is wide
+
+
 class Placer:
     """Puts the pointer at a point on one output with relative moves only.
 
     KWin applies relative moves exactly inside one output but clamps a move whose target is off-screen
     to the current output's edge, and a jump between outputs is not exact. So on a touch-down the
-    pointer walks edge to edge (up, then sideways, a step across each border) to the target output's
-    outer top corner, then moves inside it. The second screen is placed rightmost with its top at 0
+    pointer walks edge to edge (up, sideways, then a push across each border) to the target output's
+    outer top corner, then moves inside it. KWin's edge barrier (on by default) holds the pointer at a
+    border until it has been pushed 100 px, and never lets it through near a corner: so it crosses
+    halfway down the screen, with a longer push. The second screen is placed rightmost with its top at 0
     (place_virtual), so this reaches it; mirror mode targets the leftmost screen."""
 
     def __init__(self, portal: Portal):
@@ -249,10 +254,13 @@ class Placer:
         tx, ty = min(max(fx, 0.0), 1.0) * (o["w"] - 1), min(max(fy, 0.0), 1.0) * (o["h"] - 1)
         rightmost = o["x"] + o["w"] >= max(q["x"] + q["w"] for q in outs)
         step = 100000 if rightmost else -100000
-        for _ in range(len(outs)):
+        half = min(q["h"] for q in outs) // 2
+        for _ in range(len(outs) - 1):
             self.p.motion(0, -100000)
             self.p.motion(step, 0)
-            self.p.motion(2 if rightmost else -2, 0)
+            self.p.motion(0, half)
+            for _ in range(PUSHES):
+                self.p.motion(PUSH if rightmost else -PUSH, 0)
         self.p.motion(0, -100000)
         self.p.motion(step, 0)
         cx = o["w"] - 1 if rightmost else 0
