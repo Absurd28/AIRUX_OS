@@ -395,9 +395,11 @@ def test_sound_and_light_change_only_when_spoken_of(command, args, asks):
     assert bool(q) is asks, q
 
 
-def test_her_introduction_only_for_questions_about_her(home, tmp_path):
-    orch, _, executed = make(home, tmp_path, [{"chat": "about"}, call("recall", query="thesis deadline"), reply("I'm not sure, I have no deadline saved.")])
-    turn = orch.handle("When is my thesis deadline?")
+@pytest.mark.parametrize("command", ["When is my thesis deadline?", "What did I tell you about the Orion project?", "What have we talked about, AIRA?",
+                                     "Do you know what I said about the lab?"])
+def test_her_introduction_only_for_questions_about_her(home, tmp_path, command):
+    orch, _, executed = make(home, tmp_path, [{"chat": "about"}, call("recall", query="it"), reply("I'm not sure, I have nothing about that.")])
+    turn = orch.handle(command)
     assert [r["agent"] for r in turn.route] == ["assistant"] and "Adaptive Intelligent" not in turn.reply
     orch, _, executed = make(home, tmp_path, [{"chat": "about"}])
     assert "Adaptive Intelligent" in orch.handle("Who are you?").reply

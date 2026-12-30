@@ -91,6 +91,8 @@ YES = re.compile(r"^\W*(?:yes|yeah|yep|yup|correct|right|exactly|that one|that's
 SUGGESTION = re.compile(rf"Did you mean (\S+|{SPOKEN})\?", re.I)
 # the router may only answer with her introduction when the question is about her
 ABOUT_HER = re.compile(r"\b(?:you|your|yourself|aira|airux)\b|\bwho(?:'s| is) (?:this|there)\b", re.I)
+# "What did I tell you about the Orion project?" says "you", and is about what the user said
+TOLD_HER = re.compile(r"\b(?:did|have|had) (?:i|we)\b|\b(?:i|we)(?:'ve| have| had)? (?:just |already |ever )?(?:told|said|mentioned|asked|talked|spoke|discussed)\b", re.I)
 SUGGESTION_TTL = 300.0   # seconds a "Did you mean" question stays open
 
 
@@ -250,7 +252,8 @@ class Orchestrator:
         except LLMError as exc:
             turn.kind, turn.reply = "error", f"I couldn't reach the model: {exc}"
             return turn
-        if r.get("chat") == "about" and not ABOUT_HER.search(command) and not intent.unnamed_command(command):       # "When is my thesis deadline?"
+        if r.get("chat") == "about" and (not ABOUT_HER.search(command) or TOLD_HER.search(command)) \
+                and not intent.unnamed_command(command):       # "When is my thesis deadline?"
             turn.notes.append("not about AIRA: sent to her memory and calendar")
             r = {"route": [{"agent": "assistant", "task": command}]}
         # the router never writes free-text answers (grounding layer 3): only fixed texts
