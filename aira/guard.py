@@ -104,6 +104,8 @@ def _suggest_path(value: str) -> str | None:
 
 def entity_question(missing: list[tuple[str, str]]) -> str:
     kind, value = missing[0]
+    if kind == "own words":
+        return "I'm not sure of the exact words. What should I write?"
     if kind == "time":
         return f"I couldn't understand the time {value}. When exactly should it be?"
     q = f"I couldn't find the {kind} {value}."
@@ -115,6 +117,23 @@ def entity_question(missing: list[tuple[str, str]]) -> str:
 
 
 # ---------------- layer 5 ----------------
+
+
+# words a sentence may gain or lose without saying anything new
+FILLER = frozenset("a an and are at be for from has have he her his i in is it its me my of on or our please she so "
+                   "that the their them they this to user users was were will with you your".split())
+
+
+def _stem(word: str) -> str:
+    """robots, robot's and robot are one word here."""
+    w = word.lower().removesuffix("'s")
+    return re.sub(r"(?<=\w{3})(?:ing|ed|es|s|e)$", "", w)
+
+
+def not_users_words(text: str, said: str, names: tuple[str, ...] = ()) -> list[str]:
+    """Words in `text` the user never said (Tool.own_words): what AIRA types or keeps must come from them."""
+    known = {_stem(w) for w in re.findall(r"[\w']+", said)} | {_stem(n) for n in names}
+    return [w for w in re.findall(r"[\w']+", text) if w.lower() not in FILLER and _stem(w) not in known]
 
 
 def normalise_call(call: dict) -> str:

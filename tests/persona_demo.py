@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Persona demo (informational, not a phase check): a few small-talk and task turns with the real
-model, names Aryan / boss. Prints what AIRA shows and what she would say aloud."""
+model, names Sam / boss. Prints what AIRA shows and what she would say aloud."""
 from __future__ import annotations
 
 import os
@@ -22,7 +22,7 @@ COMMANDS = ["Hey AIRA, how are you doing today?", "Tell me a joke about debuggin
 
 def main() -> int:
     home = build_fixture(Path(tempfile.gettempdir()) / "aira-persona")
-    os.environ.update(HOME=str(home), AIRA_DATA=str(home.parent / "aira-data"), AIRA_USER_NAMES="Aryan,boss")
+    os.environ.update(HOME=str(home), AIRA_DATA=str(home.parent / "aira-data"), AIRA_USER_NAMES="Sam,boss")
     from aira.config import Config
     from aira.orchestrator import Orchestrator
     from aira.profiler import launch

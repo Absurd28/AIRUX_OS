@@ -49,14 +49,15 @@ class Broker:
             return f"unknown tool {tool_name!r}"
         if not isinstance(args, dict):
             return "arguments must be an object"
-        extra = set(args) - set(tool.params)
+        known = tool.params | tool.by_code
+        extra = set(args) - set(known)
         if extra:
             return f"unexpected arguments {sorted(extra)}"
         missing = [k for k in tool.required if k not in args]
         if missing:
             return f"missing arguments {missing}"
         for k, v in args.items():
-            spec = tool.params[k]
+            spec = known[k]
             t = spec.get("type")
             if t == "string" and not isinstance(v, str):
                 return f"{k} must be a string"
@@ -80,7 +81,9 @@ class Broker:
                     return f"{k} must be <= {spec['maximum']}"
         return None
 
-    def decide(self, agent: str, tool_name: str, args: dict) -> Decision:
+    def decide(self, agent: str, tool_name: str, args: dict, untrusted: bool = False) -> Decision:
+        """untrusted: this run already read text somebody else may have written (Tool.untrusted), so an
+        instruction could be hidden in it. Then every change needs a yes, not only the risky ones."""
         err = self.validate(tool_name, args)
         if err:
             return Decision(False, f"rejected: {err}", set())
@@ -92,15 +95,16 @@ class Broker:
             risks = tool.risks(args)
         except Exception as exc:  # a risk function that fails must not let the call through
             return Decision(False, f"rejected: could not assess risk: {exc}", {Risk.EXEC})
-        if not tool.needs_confirmation(args):
+        if not tool.risky(args, untrusted):
             return Decision(True, "auto: no confirmation needed", risks)
         if self.confirm(agent, tool_name, args, risks):
             return Decision(True, "confirmed by user", risks)
         return Decision(False, "denied: user did not confirm", risks)
 
-    def execute(self, agent: str, tool_name: str, args: dict) -> tuple[Decision, ToolResult]:
+    def execute(self, agent: str, tool_name: str, args: dict,
+                untrusted: bool = False) -> tuple[Decision, ToolResult]:
         t0 = time.time()
-        decision = self.decide(agent, tool_name, args)
+        decision = self.decide(agent, tool_name, args, untrusted)
         if not decision.allowed:
             result = ToolResult(False, error=decision.reason)
         else:

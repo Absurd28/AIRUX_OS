@@ -82,9 +82,29 @@ class Tool:
     changes_state: bool | Callable[[dict], bool] = False
     # log this call's arguments as "[forgotten]" (e.g. forget: the topic must not be kept)
     redact_log: bool = False
+    # what a yes would allow, in plain words for the card and AIRA's voice: args -> (shown, spoken)
+    describe: Callable[[dict], tuple[str, str]] | None = None
+    # its result holds text somebody else may have written (a page, a file, a window): from then on in this
+    # run every change needs a yes, because that text could hide an instruction. A function decides by the result
+    untrusted: bool | Callable[[Any], bool] = False
+    # this argument may only hold words the user said (typing into a window: never text the model made up)
+    own_words: str = ""
+    # the answer worded by code from the result, for calls read by code: (data, command) -> text, or None
+    say: Callable[[Any, str], str | None] | None = None
+    # the same call with its names as they really are, so two ways to say one thing count as agreement
+    settle: Callable[[dict], dict] | None = None
+    # another call that has to come first, or None: (tool, arguments)
+    first: Callable[[dict], "tuple[str, dict] | None"] | None = None
+    # arguments only code may add: the model never sees them and cannot set them; the broker checks them
+    by_code: dict = field(default_factory=dict)
+    # only code calls it (aira.steps): it is in no prompt, so it does not count towards the agent's cap
+    code_only: bool = False
 
     def mutates(self, args: dict) -> bool:
         return self.changes_state(args) if callable(self.changes_state) else self.changes_state
+
+    def reads_others(self, data: Any) -> bool:
+        return self.untrusted(data) if callable(self.untrusted) else self.untrusted
 
     def risks(self, args: dict) -> set[Risk]:
         r = self.risk(args) if callable(self.risk) else self.risk
@@ -92,6 +112,10 @@ class Tool:
 
     def needs_confirmation(self, args: dict) -> bool:
         return bool(self.risks(args) & CONFIRM)
+
+    def risky(self, args: dict, untrusted: bool = False) -> bool:
+        """Needs a yes: because of what it does, or because it changes something after untrusted text was read."""
+        return self.needs_confirmation(args) or (untrusted and self.risks(args) != {Risk.READ})
 
     def args_schema(self) -> dict:
         return {"type": "object", "properties": self.params, "required": self.required,
@@ -116,13 +140,17 @@ class Registry:
         if tool.agent not in self.agents:
             raise ValueError(f"unknown agent {tool.agent}")
         # the cap keeps a model agent's prompt small; registries no model routes to are not capped
-        if tool.agent in AGENTS and len(self.for_agent(tool.agent)) >= tool_cap(tool.agent):
+        if tool.agent in AGENTS and not tool.code_only and len(self.for_model(tool.agent)) >= tool_cap(tool.agent):
             raise ValueError(f"agent {tool.agent} already has {tool_cap(tool.agent)} tools")
         self.tools[tool.name] = tool
         return tool
 
     def for_agent(self, agent: str) -> list[Tool]:
         return [t for t in self.tools.values() if t.agent == agent]
+
+    def for_model(self, agent: str) -> list[Tool]:
+        """The tools this agent's model is offered."""
+        return [t for t in self.for_agent(agent) if not t.code_only]
 
     def get(self, name: str) -> Tool | None:
         return self.tools.get(name)

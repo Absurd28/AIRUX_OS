@@ -127,7 +127,7 @@ const timers = {};
 function showConfirm(ev) {
   $("none").style.display = "none";
   const c = el("div", "confirm"); c.id = "c-" + ev.id;
-  c.append(el("div", "what", `${ev.agent} wants to run ${ev.tool}`));
+  c.append(el("div", "what", ev.summary || `${ev.agent} wants to run ${ev.tool}`));
   c.append(el("pre", "", JSON.stringify(ev.args, null, 1)));
   c.append(el("div", "risk", "Risk: " + ev.risks.join(", ")));
   const left = el("div", "meta", ""); c.append(left);

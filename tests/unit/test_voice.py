@@ -161,7 +161,7 @@ def test_kokoro_runs_out_of_process(tmp_path):
     import sys
     sp = Speaker(play=False)
     try:
-        secs = sp.synth("Hello Aryan.", tmp_path / "a.wav")
+        secs = sp.synth("Hello Sam.", tmp_path / "a.wav")
         assert secs > 0.5 and (tmp_path / "a.wav").stat().st_size > 10_000
         assert "af_bella" in sp.voices()
         assert "kokoro_onnx" not in sys.modules and "phonemizer" not in sys.modules

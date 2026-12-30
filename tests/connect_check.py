@@ -52,7 +52,8 @@ def _locked(fn):
 # QEMU's guest-agent and QMP channels take one request at a time; steps run in their own threads
 for _name in ("gexec", "put", "get", "key", "click", "shot", "type_text"):
     setattr(vm, _name, _locked(getattr(vm, _name)))
-WIN = "/mnt/c/Users/Aryan's_WorkSpace"
+# the Windows home folder seen from WSL: this repository is on the Windows side, below it
+WIN = os.environ.get("WIN_HOME", "/".join(str(REPO).split("/")[:5]))
 ADB = os.environ.get("ADB", f"{WIN}/AppData/Local/Android/Sdk/platform-tools/adb.exe")
 APP = Path(os.environ.get("AIROX_CONNECT", REPO.parent / "AIROX_Connect")) / "app" / "build" / "outputs" / "apk"
 VOICE = Path(os.environ.get("AIRUX_WORK", "/srv/airux-work")) / "build" / "vm" / "demo1.wav"

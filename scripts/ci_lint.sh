@@ -5,7 +5,8 @@
 #   1. no CRLF line endings (a Windows edit breaks shell scripts in Linux)
 #   2. shellcheck on every shell script, found by extension or by its #! line
 #   3. every Python file compiles; every JSON and TOML file parses
-#   4. desktop-file-validate on the .desktop launchers
+#   4. no personal names in the code, prompts or tests
+#   5. desktop-file-validate on the .desktop launchers
 #
 # Needs git, python3, shellcheck and desktop-file-utils. Outside CI a missing tool is skipped
 # with a note; in CI (CI=true) it is an error.
@@ -67,6 +68,15 @@ for name in sys.stdin.read().split("\0"):
         bad = 1
 sys.exit(bad)
 ' && echo "ok" || bad "a file does not compile or parse"
+
+# Example names in code, prompts, tests and fixtures are made up; the author belongs in the licence, the
+# package metadata and the README, not in what AIRA says or learns from.
+step "No personal names in the code"
+if git grep -nIi 'aryan' -- aira connect drivers games neox phagos taskmgr tests airox-code ':!*.md' ':!*/copyright' ':!*.desktop'; then
+    bad "a personal name is in the code above (use a made-up one)"
+else
+    echo "ok"
+fi
 
 step "Desktop launchers"
 if need desktop-file-validate; then

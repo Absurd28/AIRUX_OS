@@ -107,6 +107,9 @@ class Shell:
         cid = uuid.uuid4().hex[:12]
         ev = {"event": "confirm", "id": cid, "agent": agent, "tool": tool, "args": args,
               "risks": sorted(r.value for r in risks), "timeout": CONFIRM_TIMEOUT}
+        described = self.orch.registry.get(tool) if self.orch is not None else None
+        if described is not None and described.describe is not None:
+            ev["summary"], ev["spoken"] = described.describe(args)
         done = threading.Event()
         with self._lock:
             self.pending[cid] = {"event": ev, "done": done, "answer": False}

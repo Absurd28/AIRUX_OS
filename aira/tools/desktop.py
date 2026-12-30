@@ -306,7 +306,7 @@ def register(reg: Registry, browser_session=None) -> None:
                   "max_results": I("limit", 1, 500)}, ["pattern"], find_files,
                  entities=lambda a: [exists_dir(a["root"])] if a.get("root") else []))
     reg.add(Tool("read_file", A, "read a text file", {"path": S("file path"), "max_chars": I("limit", 1, 20000)},
-                 ["path"], read_file, entities=lambda a: [exists_path(a["path"], "file")]))
+                 ["path"], read_file, entities=lambda a: [exists_path(a["path"], "file")], untrusted=True))
     reg.add(Tool("write_file", A, "write text to a file (creates it, overwrites it, or appends)",
                  {"path": S("file path"), "content": S("text to write"), "append": {"type": "boolean"}},
                  ["path", "content"], write_file, _write_risk, entities=_write_entities,
@@ -328,7 +328,7 @@ def register(reg: Registry, browser_session=None) -> None:
                  ["action"], clipboard,
                  lambda a: {Risk.WRITE} if a.get("action") == "set" else {Risk.READ},
                  readback=lambda a, r: _clipboard_readback(a, r) if a.get("action") == "set" else (True, "read"),
-                 changes_state=lambda a: a.get("action") == "set"))
+                 changes_state=lambda a: a.get("action") == "set", untrusted=True))
     if browser_session is not None:
         fn, risk, rb = make_browser_tool(browser_session)
         reg.add(Tool("browser", A, "control the web browser: open a page, search the web, read the page, "
@@ -337,4 +337,4 @@ def register(reg: Registry, browser_session=None) -> None:
                      {"action": S("what to do", enum=["open", "search", "read", "click", "back"]),
                       "query": S("search terms, for search"), "url": S("address, for open"),
                       "text": S("link or button text, for click")}, ["action"], fn, risk,
-                     readback=rb, changes_state=lambda a: a.get("action") != "read"))
+                     readback=rb, changes_state=lambda a: a.get("action") != "read", untrusted=True))

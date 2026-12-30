@@ -386,26 +386,26 @@ def register(reg: Registry, pool=None, llm=None) -> None:
                   "max_results": I("limit per search", 1, 100),
                   "queries": {"type": "array", "items": {"type": "string"}, "maxItems": 20,
                               "description": "several searches at once"}}, [], make_search_notes(pool),
-                 entities=lambda a: [exists_dir(a["folder"])] if a.get("folder") else []))
+                 entities=lambda a: [exists_dir(a["folder"])] if a.get("folder") else [], untrusted=True))
     reg.add(Tool("read_document", A, "read the text of a PDF, Markdown or text document",
                  {"path": S("document path"), "max_chars": I("limit", 100, 50000)}, ["path"], read_document,
-                 entities=lambda a: [exists_path(a["path"], "document")]))
+                 entities=lambda a: [exists_path(a["path"], "document")], untrusted=True))
     reg.add(Tool("dataset_info", A, "rows (not counting the header), columns and a preview of a CSV/TSV dataset",
                  {"path": S("dataset path"), "preview_rows": I("rows to show", 0, 50)}, ["path"], dataset_info,
                  entities=lambda a: [exists_path(a["path"], "dataset")]))
     reg.add(Tool("summarize_document", A, "summarise a local PDF or text document with a citation per sentence; "
                  "unsupported sentences are flagged",
                  {"path": S("document path"), "focus": S("what to focus on (optional)")}, ["path"],
-                 make_summarize(llm), entities=lambda a: [exists_path(a["path"], "document")]))
+                 make_summarize(llm), entities=lambda a: [exists_path(a["path"], "document")], untrusted=True))
     reg.add(Tool("arxiv_search", A, "search arXiv for papers (sends the query to arxiv.org)",
                  {"query": S("search terms"), "max_results": I("how many", 1, 25)}, ["query"], arxiv_search,
-                 frozenset({Risk.SEND_OFF})))
+                 frozenset({Risk.SEND_OFF}), untrusted=True))
     reg.add(Tool("web_search", A, "search the web (sends the query to duckduckgo.com)",
                  {"query": S("search terms"), "max_results": I("how many", 1, 10)}, ["query"], web_search,
-                 frozenset({Risk.SEND_OFF})))
+                 frozenset({Risk.SEND_OFF}), untrusted=True))
     reg.add(Tool("fetch_page", A, "read the text of a web page (contacts that website)",
                  {"url": S("http or https address"), "max_chars": I("limit", 500, 50000)}, ["url"], fetch_page,
-                 frozenset({Risk.SEND_OFF})))
+                 frozenset({Risk.SEND_OFF}), untrusted=True))
     reg.add(Tool("jupyter", A, "run a Jupyter notebook into a new .executed.ipynb copy and report its outputs, "
                  "or list kernels", {"action": S("what to do", enum=["run", "kernels"]), "path": S("notebook path")},
                  ["action"], jupyter, lambda a: {Risk.WRITE} if a.get("action") == "run" else {Risk.READ},

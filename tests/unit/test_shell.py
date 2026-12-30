@@ -260,9 +260,9 @@ def test_settings_page_reads_and_changes_with_readback(running, home, monkeypatc
     assert code == 200 and r["ok"] and orch.vault.setting("voice") == "af_bella"
     assert post(sh.port, "/settings", {"action": "set", "what": "voice", "value": "robot"}, sh.token)[0] == 400
 
-    code, r = post(sh.port, "/settings", {"action": "set", "what": "names", "value": ["Aryan", "boss"]}, sh.token)
-    assert code == 200 and r["ok"] and orch.persona.names == ["Aryan", "boss"]
-    assert (home / ".config" / "aira" / "aira.toml").read_text().strip() == 'names = ["Aryan", "boss"]'
+    code, r = post(sh.port, "/settings", {"action": "set", "what": "names", "value": ["Sam", "boss"]}, sh.token)
+    assert code == 200 and r["ok"] and orch.persona.names == ["Sam", "boss"]
+    assert (home / ".config" / "aira" / "aira.toml").read_text().strip() == 'names = ["Sam", "boss"]'
     assert post(sh.port, "/settings", {"action": "set", "what": "names", "value": ["<script>"]}, sh.token)[0] == 400
 
     code, r = post(sh.port, "/settings", {"action": "set", "what": "memory_paused", "value": True}, sh.token)

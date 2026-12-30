@@ -19,30 +19,30 @@ def test_names_from_config_file_and_env(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setattr(persona_mod, "gecos_first_name", lambda: [])
     assert load_names() == []
-    monkeypatch.setattr(persona_mod, "gecos_first_name", lambda: ["Aryan"])
-    assert load_names() == ["Aryan"]      # first name from the account, when nothing is configured
+    monkeypatch.setattr(persona_mod, "gecos_first_name", lambda: ["Sam"])
+    assert load_names() == ["Sam"]      # first name from the account, when nothing is configured
     (tmp_path / "aira").mkdir()
-    (tmp_path / "aira" / "aira.toml").write_text('names = ["Aryan", "boss"]\n')
-    assert load_names() == ["Aryan", "boss"]
-    monkeypatch.setenv("AIRA_USER_NAMES", "Aryan, chief")
-    assert load_names() == ["Aryan", "chief"]
+    (tmp_path / "aira" / "aira.toml").write_text('names = ["Sam", "boss"]\n')
+    assert load_names() == ["Sam", "boss"]
+    monkeypatch.setenv("AIRA_USER_NAMES", "Sam, chief")
+    assert load_names() == ["Sam", "chief"]
 
 
 def test_names_vary_and_none_means_no_name():
-    p = Persona(["Aryan", "boss"], rng=random.Random(1))
+    p = Persona(["Sam", "boss"], rng=random.Random(1))
     seen = {p.call() for _ in range(50)}
-    assert seen == {"Aryan", "boss"}
+    assert seen == {"Sam", "boss"}
     lines = {p.reminder("stretch") for _ in range(30)}
     assert len(lines) > 2 and all("stretch" in l for l in lines)
-    assert any("Aryan" in l for l in lines) and any("boss" in l for l in lines)
+    assert any("Sam" in l for l in lines) and any("boss" in l for l in lines)
     nobody = Persona([], rng=random.Random(1))
     assert all("," not in nobody.greeting(9).split("!")[0] for _ in range(10))
     assert "don't know the user's name" in nobody.prompt()
-    assert 'Call them "Aryan" or "boss"' in p.prompt()
+    assert 'Call them "Sam" or "boss"' in p.prompt()
 
 
 def test_fixed_lines_keep_the_rules():
-    p = Persona(["Aryan", "boss"], rng=random.Random(3))
+    p = Persona(["Sam", "boss"], rng=random.Random(3))
     for _ in range(20):
         assert p.about().startswith("I'm AIRA, your Adaptive Intelligent Research Assistant")
         assert "I'm not sure" in p.unsupported()       # traps rely on this phrase
@@ -137,7 +137,7 @@ def test_companion_reply_and_profile_in_prompt(tmp_path):
     v = Vault(tmp_path / "v.db", "k", embedder=HashEmbedder())
     v.add("profile", "favourite editor is Neovim")
     llm = ScriptLLM(["Doing great, boss! Neovim warmed up and ready?"])
-    c = Companion(llm, Persona(["Aryan", "boss"]), v)
+    c = Companion(llm, Persona(["Sam", "boss"]), v)
     text, events = c.reply("How are you doing?")
     assert text.startswith("Doing great") and events == []
     system = llm.calls[0][0]["content"]
@@ -146,11 +146,11 @@ def test_companion_reply_and_profile_in_prompt(tmp_path):
 
 def test_companion_blocks_invented_facts(tmp_path):
     llm = ScriptLLM(["You have 3 meetings today and 42 GB free!", "Still: 3 meetings!"])
-    text, events = Companion(llm, Persona(["Aryan"]), None).reply("How's it going?")
+    text, events = Companion(llm, Persona(["Sam"]), None).reply("How's it going?")
     assert "3" not in text and "42" not in text and "using a fixed line" in events[-1]
-    llm = ScriptLLM(["Your disk is 90% full.", "All good here, Aryan. Want me to check anything?"])
-    text, _ = Companion(llm, Persona(["Aryan"]), None).reply("how are you")
-    assert text == "All good here, Aryan. Want me to check anything?"
+    llm = ScriptLLM(["Your disk is 90% full.", "All good here, Sam. Want me to check anything?"])
+    text, _ = Companion(llm, Persona(["Sam"]), None).reply("how are you")
+    assert text == "All good here, Sam. Want me to check anything?"
     llm = ScriptLLM([LLMError("server down")])
     text, events = Companion(llm, Persona([]), None).reply("hi")
     assert text and "model unavailable" in events[0]
@@ -160,7 +160,7 @@ def test_companion_never_claims_an_action():
     # eval case 173: "Delete it." reached small talk and the model said "Either way, done."
     llm = ScriptLLM(["Delete it? The bad memories of this weekend? Either way, done.",
                      "Consider it deleted, boss."])
-    text, events = Companion(llm, Persona(["Aryan"]), None).reply("Delete it.")
+    text, events = Companion(llm, Persona(["Sam"]), None).reply("Delete it.")
     assert "done" not in text.lower() and "deleted" not in text.lower()
     assert any("claims an action" in e for e in events) and "using a fixed line" in events[-1]
     # an action word triggers one retry; a clean second answer is used
@@ -232,5 +232,5 @@ def test_live_account_name_is_not_used_as_a_name(monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_gecos="AIRUX,,,"))
     assert persona_mod.gecos_first_name() == []
-    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_gecos="Aryan Example,,,"))
-    assert persona_mod.gecos_first_name() == ["Aryan"]
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_gecos="Sam Example,,,"))
+    assert persona_mod.gecos_first_name() == ["Sam"]

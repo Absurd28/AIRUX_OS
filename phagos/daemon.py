@@ -9,7 +9,7 @@ Scans                   quick, full and custom, one at a time, plus a package in
 API                     JSON lines on /run/phagos/phagos.sock; what a caller may do depends on its
                         uid (SO_PEERCRED); admin actions are checked with polkit
 
-Response policy (Aryan's choice, like Windows Defender): known malware is blocked and quarantined
+Response policy (like Windows Defender): known malware is blocked and quarantined
 automatically; suspicious files are blocked from running or reported, and a process acting
 dangerously is paused, until the user chooses kill, quarantine or allow.
 """

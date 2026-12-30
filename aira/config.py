@@ -13,7 +13,7 @@ class Config:
     server_url: str = field(default_factory=lambda: os.environ.get("AIRA_SERVER", "http://127.0.0.1:8080"))
     data_dir: Path = field(default_factory=lambda: Path(
         os.environ.get("AIRA_DATA", Path.home() / ".local" / "share" / "aira")))
-    # what AIRA calls the user: ~/.config/aira/aira.toml names = [...] or AIRA_USER_NAMES="Aryan,boss"
+    # what AIRA calls the user: ~/.config/aira/aira.toml names = [...] or AIRA_USER_NAMES="Sam,boss"
     user_names: list[str] = field(default_factory=load_names)
 
     @property

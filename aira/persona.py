@@ -5,8 +5,8 @@ exactly as they are: she asks before anything risky, says "I'm not sure" instead
 never invents facts about the user's files, schedule or system. Humour never replaces an answer and
 never appears in a failure or a confirmation.
 
-Names come from ~/.config/aira/aira.toml (names = ["Aryan", "boss"]) or AIRA_USER_NAMES
-("Aryan,boss"); the first is the user's name, the rest are what they like to be called too.
+Names come from ~/.config/aira/aira.toml (names = ["Sam", "boss"]) or AIRA_USER_NAMES
+("Sam,boss"); the first is the user's name, the rest are what they like to be called too.
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ class Persona:
         return self.rng.choice(self.names) if self.names else ""
 
     def address(self, p: float = 0.6) -> str:
-        """', Aryan' / ', boss' some of the time, so it never sounds like a form letter."""
+        """', Sam' / ', boss' some of the time, so it never sounds like a form letter."""
         n = self.call()
         return f", {n}" if n and self.rng.random() < p else ""
 

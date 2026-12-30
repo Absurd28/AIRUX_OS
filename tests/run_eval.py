@@ -47,7 +47,7 @@ def build_eval_fixture(root: Path) -> Path:
         "time,temp_c,humidity\n08:00,21.5,40\n09:00,22.1,42\n10:00,23.0,45\n11:00,23.4,47\n12:00,24.2,50\n")
     (home / "data" / "survey.tsv").write_text("id\tage\tfield\n1\t24\tphysics\n2\t31\tbiology\n")
     d = home / "Documents"
-    (d / "cv.txt").write_text("Aryan -- research engineer. Python, CUDA, PyTorch.\n")
+    (d / "cv.txt").write_text("Sam -- research engineer. Python, CUDA, PyTorch.\n")
     (d / "paper-draft.md").write_text(
         "# Sparse attention for long documents\n\nWe test block-sparse attention on 32k-token inputs. "
         "It cuts memory by 60% with a 0.4 point drop in accuracy.\n")

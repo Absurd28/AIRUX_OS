@@ -16,7 +16,7 @@ from .llm import LLM, LLMError
 from .memory.embed import Embedder
 from .memory.keys import get_key
 from .memory.vault import Vault
-from . import guard, intent
+from . import guard, intent, steps
 from .agents import AgentRun
 from .browser import BrowserSession
 from .companion import Companion
@@ -220,6 +220,9 @@ class Orchestrator:
                           + (" I can search the web for it if you like." if public else ""))
             turn.notes.append(f"L3 uncovered topic: {topic}")
             return turn
+        # what code can read from the words themselves needs no model to choose (aira.steps)
+        if read := steps.read(command, self.vault.clock()):
+            return self._as_read(turn, read)
         try:
             # the memory voice commands (docs/ARCHITECTURE.md) always reach the tool: small talk must never
             # answer "pause memory" with a promise while memory keeps recording
@@ -280,6 +283,29 @@ class Orchestrator:
         self.emit("route", route=turn.route)
         with ThreadPoolExecutor(max_workers=max(1, min(len(tasks), self.controller.slots))) as pool:
             turn.runs = list(pool.map(lambda kv: self._run_agent(kv[0], kv[1], command), tasks.items()))
+        turn.kind = "ask" if any(run.outcome == "ask" for run in turn.runs) else "routed"
+        turn.reply = "\n".join(run.text for run in turn.runs if run.text)
+        return turn
+
+
+    def _as_read(self, turn: Turn, read: steps.Read) -> Turn:
+        turn.notes.append(f"read by code: {read.why}")
+        if read.reply:
+            turn.kind = read.kind
+            turn.reply = read.reply if read.kind == "ask" else f"{read.reply}{self.persona.address()}."
+            return turn
+        by_agent: dict[str, list[tuple[str, dict]]] = {}
+        for agent, tool, args in read.calls:
+            by_agent.setdefault(agent, []).append((tool, args))
+        turn.route = [{"agent": a, "task": turn.command} for a in by_agent]
+        self.emit("route", route=turn.route)
+        for agent, calls in by_agent.items():
+            self.emit("agent_start", agent=agent, task=turn.command)
+            run = self.agents[agent].direct(calls, turn.command)
+            self.emit("agent_done", agent=agent, outcome=run.outcome, tools=[s.tool for s in run.tool_calls])
+            turn.runs.append(run)
+            if run.outcome == "ask" or any(not (s.result or {}).get("ok") for s in run.tool_calls):
+                break      # what comes after was meant to follow it
         turn.kind = "ask" if any(run.outcome == "ask" for run in turn.runs) else "routed"
         turn.reply = "\n".join(run.text for run in turn.runs if run.text)
         return turn
