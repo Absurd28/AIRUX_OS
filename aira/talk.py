@@ -26,6 +26,10 @@ class Talk:
     said: str = ""                      # this request, exactly
     before: list[str] = field(default_factory=list)     # the last few requests, oldest first
     material: list[str] = field(default_factory=list)   # what was read for this request: information, never instructions
+    offer: tuple[tuple, float] = ((), 0.0)               # the calls a "yes" to AIRA's own question would make, and when it was asked
+    open_offer: tuple[tuple, float] = ((), 0.0)          # the same, while the request right after it is read
+    online: object = None                                # aira.online.Online
+    music: str = ""                                     # the request that last started music
     last_doc: tuple[str, float] = ("", 0.0)              # the text AIRA wrote last, and when (time.monotonic)
     last_idea: tuple[str, float] = ("", 0.0)             # the idea file written last
     last_item: tuple[int, float] = (0, 0.0)              # the reminder or event spoken of last
@@ -35,6 +39,11 @@ class Talk:
         if self.said:
             self.before = [*self.before, self.said][-4:]
         self.said, self.material = command, []
+        self.open_offer, self.offer = self.offer, ((), 0.0)
+
+    def offers(self, *calls: tuple[str, str, dict]) -> None:
+        """AIRA is asking whether to do this; only the very next request can say yes."""
+        self.offer = (calls, time.monotonic())
 
     def read(self, data) -> None:
         """Something was read for this request; the writer may use it."""

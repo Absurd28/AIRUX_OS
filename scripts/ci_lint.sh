@@ -38,7 +38,7 @@ mapfile -t shells < <(git ls-files | while IFS= read -r f; do
     [ -f "$f" ] || continue
     case "$f" in
         *.sh) echo "$f" ;;
-        *.py|*.js|*.json|*.md|*.png|*.svg|*.webp|*.wav|*.gguf|*.onnx|*.bin) ;;
+        *.py|*.js|*.json|*.md|*.png|*.svg|*.webp|*.wav|*.gguf|*.onnx|*.npz|*.bin) ;;
         *) head -n1 "$f" 2>/dev/null | grep -qE '^#!.*[/ ](ba|da)?sh([[:space:]]|$)' && echo "$f" ;;
     esac
 done)

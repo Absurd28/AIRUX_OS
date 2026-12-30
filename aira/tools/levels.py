@@ -11,7 +11,7 @@ import time
 from .base import ToolError
 
 MEDIA = {"play_pause": ["playerctl", "play-pause"], "next": ["playerctl", "next"],
-         "previous": ["playerctl", "previous"], "stop": ["playerctl", "stop"]}
+         "previous": ["playerctl", "previous"], "stop": ["playerctl", "stop"], "play": ["playerctl", "play"], "pause": ["playerctl", "pause"]}
 
 
 def volume() -> dict:
@@ -64,6 +64,14 @@ def session() -> str:
         return sid
     r = subprocess.run(["loginctl", "show-user", str(os.getuid()), "-p", "Display", "--value"], capture_output=True, text=True, timeout=5)
     return r.stdout.strip() or "auto"
+
+
+def locked() -> bool:
+    """The screen is locked: whoever speaks now may be anybody."""
+    try:
+        return subprocess.run(["loginctl", "show-session", session(), "-p", "LockedHint", "--value"], capture_output=True, text=True, timeout=5).stdout.strip() == "yes"
+    except (OSError, subprocess.TimeoutExpired):
+        return True
 
 
 def power(action: str) -> dict:

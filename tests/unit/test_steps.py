@@ -182,3 +182,21 @@ def test_say_words_the_answer(home, tmp_path):
     orch, _, _ = make(home, tmp_path, [])
     add(orch, risk=frozenset({Risk.READ}), changes_state=False, readback=None, say=lambda d, c: f"It says {d['text']}.")
     assert orch.agents["dev"].direct([("probe", {"text": "hi"})], "x").text == "It says hi."
+
+
+# ---------- a rename is never a new file (evaluation of 30 December 2026: the 2B model made one up) ----------
+
+def test_a_rename_of_a_missing_file_is_a_question(home, tmp_path):  # noqa: F811
+    orch, _, ran = make(home, tmp_path, [], lambda *a: True)
+    t = orch.handle("Rename ~/plans/none.docx to ~/plans/none-v2.docx.")
+    assert t.kind == "ask" and "none.docx" in t.reply and not ran
+
+
+def test_the_model_cannot_write_a_file_in_place_of_a_rename(home):  # noqa: F811
+    from aira import intent
+    write = Tool("write_file", "desktop", "", {}, [], lambda: None)
+    args, said = {"path": "~/b.txt", "content": "made up"}, "Rename ~/a.txt to ~/b.txt."
+    assert "a.txt" in intent.question(write, args, said)
+    (home / "a.txt").write_text("x")
+    assert "make no new file" in intent.question(write, args, said)
+    assert intent.question(write, args, "Write made up to ~/b.txt") is None

@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Callable
 
-from . import names, when
+from . import names, skills, when
+from .intent import MOVED
 from .tools.saidtime import _days
 
 # what people say before the request itself
@@ -272,6 +273,8 @@ def files(command: str, now: dt.datetime) -> Read | None:
         return Read((("desktop", "document", args),), why="read by code")
     if UNDO.match(command):
         return of(action="undo")
+    if m := MOVED.match(command):
+        return Read((("desktop", "move_path", {"source": m["source"], "destination": m["to"]}),), why="read by code")
     if m := FOLDER.match(command):
         at = (m["at"] or "home").capitalize()
         return of(action="new_folder", path=f"~/{'' if at == 'Home' else at + '/'}{m['name'].strip()}")
@@ -399,10 +402,43 @@ def waits(command: str, now: dt.datetime) -> Read | None:
 
 # ---------------- all readers, in order ----------------
 
-READERS: list[Reader] = [clock, sums, levels, player, power, windows, programs, software, files, planned, notes, waits]
+# ---------------- music ----------------
+
+MY_LIST = re.compile(START + r"(?:play|put on|start|shuffle)\s+(?:me\s+)?(?:(?P<my>my|the|our)\s+)?(?P<name>[\w][\w .&'+-]{0,50}?)\s+(?:play ?list|album|folder|mix)(?:\s+please)?" + END, re.I)
+ANY = re.compile(START + r"(?:(?:play|put on|start|shuffle)\s+(?:me\s+)?(?:some|any|my|a few|a|the)?\s*(?:music|songs?|tunes?|music (?:folder|library)|something)(?:\s+please)?)" + END, re.I)
 
 
-def read(command: str, now: dt.datetime) -> Read | None:
+def songs(command: str, now: dt.datetime) -> Read | None:
+    from . import songs as heard
+
+    def of(**args) -> Read:
+        return Read((("desktop", "music", args),), why="music was asked for")
+    if ANY.match(command):
+        return of()
+    if (m := MY_LIST.match(command)) and not re.search(r"\b(?:video|movie|game|podcast)s?\b", command, re.I) and not heard.wanted(command):
+        return of(name=m["name"].strip())
+    if w := heard.wanted(command):
+        return of(name=w.name or w.words, find=w.words, kind=w.kind, **({"show": True} if w.show else {}))
+    return None
+
+
+def on_the_web(command: str, now: dt.datetime) -> Read | None:
+    from . import steps_web                                # it builds on this module, so either may be loaded first
+    return steps_web.looks(command, now)
+
+def can_do(command: str, now: dt.datetime) -> Read | None:
+    return Read(reply=skills.answer(), kind="ask", why="the list of skills") if skills.ASKED.match(command) else None
+
+
+READERS: list[Reader] = [can_do, clock, sums, levels, player, power, windows, programs, software, files, planned, notes, waits, on_the_web, songs]
+
+
+def read(command: str, now: dt.datetime, talk=None) -> Read | None:
+    """talk: what was said and answered before, for what only makes sense after it ("open the second source")."""
+    if talk is not None:
+        from . import steps_web
+        if found := steps_web.after_that(command, now, talk):
+            return found
     for reader in READERS:
         if found := reader(command, now):
             return found

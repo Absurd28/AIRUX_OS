@@ -172,7 +172,7 @@ def test_shell_ui_in_chromium(running, home):
         pg.fill("#text", "Delete ~/report.txt")
         pg.press("#text", "Enter")
         pg.wait_for_selector(".confirm", timeout=20000)
-        assert "delete_path" in pg.inner_text(".confirm") and "Risk: delete" in pg.inner_text(".confirm")
+        assert "move ~/report.txt to the trash" in pg.inner_text(".confirm") and "Risk: delete" in pg.inner_text(".confirm")
         pg.click(".confirm .no")
         pg.wait_for_selector(".msg.aira .tag.not-done", timeout=20000)
         assert pg.query_selector(".confirm") is None

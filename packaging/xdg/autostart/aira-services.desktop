@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=AIRA background services
-Comment=Starts AIRA's reminder daemon and login briefing at login (on desktops that do not start graphical-session.target)
-Exec=systemctl --user start aira-reminderd.service aira-briefing.service
+Comment=Starts AIRA's reminder daemon, login briefing and the listener for her name at login (on desktops that do not start graphical-session.target)
+Exec=systemctl --user start aira-reminderd.service aira-briefing.service aira-listener.service
 NoDisplay=true
 X-GNOME-Autostart-enabled=true

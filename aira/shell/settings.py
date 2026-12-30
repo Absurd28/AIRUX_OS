@@ -55,6 +55,7 @@ def state(orch, voice_session=None) -> dict:
         "memory": {"paused": v.paused, "quota_mb": round(v.quota / MiB), "used_mb": round(v.used_bytes() / MiB, 1),
                    "items": counts, "min_mb": 64, "max_mb": 2048},
         "model": {"server": orch.config.server_url, "recommendation": rec},
+        "search": {"has_key": bool(v.setting("search_key"))},
         "actions": actions,
         "phones": _phones(),
     }
@@ -114,6 +115,11 @@ def apply(orch, change: dict, voice_session=None) -> dict:
             raise SettingsError(str(exc)) from None
         ok = v.quota == mb * MiB
         return {"ok": ok, "message": f"Memory quota set to {mb} MB." if ok else "I couldn't verify the quota."}
+    if what == "search_key":
+        web = orch.registry.talk.online
+        if wrong := web.set_key(str(change.get("value", ""))):
+            raise SettingsError(wrong)
+        return {"ok": True, "message": "Web searches use your Tavily key now." if web.has_key else "The key is gone. Web searches use DuckDuckGo."}
     if what == "export":
         dest = Path.home() / f"aira-memory-export-{dt.datetime.now():%Y%m%d-%H%M%S}.json"
         r = v.export(dest)

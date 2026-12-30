@@ -16,6 +16,7 @@ import sys
 import time
 from pathlib import Path
 
+from .. import hands_free
 from ..config import Config
 from .server import Shell
 
@@ -40,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     cfg = Config()
     cfg.ensure_dirs()
+    lock = hands_free.hold_panel()        # the listener leaves the microphone to the panel
     if shutil.which("neox"):   # in the desktop session, AIRA browses in NEOX (aira.neox)
         os.environ.setdefault("AIRA_BROWSER", "neox")
     # The panel and push-to-talk come first; AIRA herself (the orchestrator, voice and models) loads
@@ -64,14 +66,18 @@ def main(argv: list[str] | None = None) -> int:
     speaker = choose_speaker(probe().total_memory, out_dir=cfg.data_dir / "speech")
     shell.attach(orch, VoiceSession(orch, Transcriber(), speaker))
     print(f"AIRA ready ({time.monotonic() - t0:.1f}s after start)", flush=True)
+    if hands_free.wanted():
+        if not (r := shell.listen(True, keep=False))["ok"]:
+            shell.note(r["error"])
     stop = []
     signal.signal(signal.SIGTERM, lambda *a: stop.append(1))
     try:
-        while not stop and (kiosk is None or kiosk.poll() is None):
+        while not stop and not shell.asleep.is_set() and (kiosk is None or kiosk.poll() is None):
             time.sleep(0.5)
     except KeyboardInterrupt:
         pass
     shell.stop()
+    lock.close()
     orch.browser.close()
     if kiosk and kiosk.poll() is None:
         kiosk.terminate()

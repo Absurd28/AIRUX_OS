@@ -136,6 +136,12 @@ class Persona:
                           f"Hey{who}! What can I do for you?",
                           f"Hi{who}. Ready when you are."])
 
+    def welcome(self) -> str:
+        return self.pick([f"Welcome back{self.address(0.8)}. What are we working on?", f"Hi{self.address(0.8)}, good to have you back. What can I do?"])
+
+    def good_night(self) -> str:
+        return self.pick([f"Good night{self.address(0.8)}. Say \"Hey AIRA\" when you need me.", f"Okay{self.address(0.8)}, I'll rest. Just call me when you need me."])
+
     def thanks(self) -> str:
         return self.pick([f"Anytime{self.address(0.8)}.", f"Happy to help{self.address(0.8)}.",
                           f"You're welcome{self.address(0.8)}. That's what I'm here for."])
@@ -180,7 +186,7 @@ SPOKEN_TOOL = {"delete_path": "deleting that", "write_file": "writing that file"
                "service_control": "touching that service", "install_package": "installing that",
                "run_command": "running that command", "containers": "changing that container",
                "python_env": "installing into that environment", "arxiv_search": "searching arXiv",
-               "web_search": "searching the web", "fetch_page": "opening that page", "browser": "using the browser",
+               "look_up": "looking that up", "research_report": "that research", "read_page": "reading that page", "save_report": "saving the report", "fetch_page": "opening that page", "browser": "using the browser",
                "forget": "forgetting that", "document": "changing that file", "schedule": "changing your schedule",
                "ideas": "changing that idea", "fix_spelling": "correcting that name", "backup_memory": "copying my memory"}
 
@@ -192,7 +198,7 @@ def _say_tool(tool: str) -> str:
 def humanize_line(line: str) -> str | None:
     """Spoken form of one displayed line; None means 'don't say it'."""
     s = line.strip()
-    if not s or s.startswith(("Verified:", "Sources:", "Recovery code:")):
+    if not s or s.startswith(("Verified:", "Sources:", "Recovery code:", "▪")):
         return None
     m = re.match(r"Not done: (\w+) needs your confirmation", s)
     if m:
@@ -208,4 +214,4 @@ def humanize_line(line: str) -> str | None:
         return "This is from memory, so take it with a pinch of salt. " + s.split(":", 1)[1].strip()
     if "[unsupported]" in s:
         return s.replace(" [unsupported]", "") + " One part of that I couldn't back up with a source."
-    return re.sub(r"\s*\[\d+(?:,\s*\d+)*\]", "", s)   # drop citation markers when speaking
+    return re.sub(r"\s*\[(?:(?:page|paragraph|line)s? )?\d+(?:(?:, | and |,)\d+)*\]", "", s)   # drop citation markers when speaking

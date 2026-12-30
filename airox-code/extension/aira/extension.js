@@ -362,24 +362,33 @@ function activate(ctx) {
     const ed = vscode.window.activeTextEditor;
     if (ed && !ed.selection.isEmpty) chat.ask("Explain this code.");
   });
-  const showHome = async () => home.show(ctx, { modelUp: await llm.health(serverUrl()),
-                                                onAsk: async (q) => { await chat.reveal(); chat.ask(q); } });
+  const openHome = (modelUp) => home.show(ctx, { modelUp, onAsk: async (q) => { await chat.reveal(); chat.ask(q); } });
+  const showHome = async () => openHome(await llm.health(serverUrl()));
   reg("aira.home", showHome);
   // AIRA Home replaces VS Code's Welcome page. This extension starts after the workbench has
   // restored (onStartupFinished), when the Welcome tab may already be open, or may open a moment
   // later: for the first seconds, a Welcome tab is closed and AIRA Home shown in its place. Files
-  // the user opened are left alone.
+  // the user opened are left alone, also one that opens while AIRA's model is still being asked.
   const isWelcome = (t) => !(t.input instanceof vscode.TabInputText) && /^(Welcome|Walkthrough\b)/.test(t.label);
-  const replaceWelcome = () => {
-    const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs);
-    const welcome = tabs.filter(isWelcome);
-    if (tabs.length && welcome.length < tabs.length) return false;   // the user has files open
+  const isHome = (t) => t.input instanceof vscode.TabInputWebview && /aira\.home$/.test(t.input.viewType);
+  const allTabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs);
+  const filesOpen = () => allTabs().some((t) => !isWelcome(t) && !isHome(t));
+  let byItself = false;                                              // Home was shown without being asked for
+  const replaceWelcome = async () => {
+    if (filesOpen()) return;
+    const welcome = allTabs().filter(isWelcome);
     if (welcome.length) vscode.window.tabGroups.close(welcome);
-    showHome();
-    return true;
+    const modelUp = await llm.health(serverUrl());
+    if (filesOpen()) return;
+    byItself = true;
+    await openHome(modelUp);
+    if (filesOpen()) home.close();
   };
   replaceWelcome();
-  const watch = vscode.window.tabGroups.onDidChangeTabs((e) => { if (e.opened.some(isWelcome)) replaceWelcome(); });
+  const watch = vscode.window.tabGroups.onDidChangeTabs((e) => {
+    if (e.opened.some(isWelcome)) replaceWelcome();
+    else if (byItself && filesOpen()) { byItself = false; home.close(); }
+  });
   const stopWatch = setTimeout(() => watch.dispose(), 20000);
   ctx.subscriptions.push(watch, { dispose: () => clearTimeout(stopWatch) });
   reg("aira.newChat", () => chat.newChat());

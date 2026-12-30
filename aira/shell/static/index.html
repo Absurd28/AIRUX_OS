@@ -37,6 +37,8 @@
   .agent .st { color: var(--muted); font-size: 13px; }
   .agent.busy .st { color: var(--accent); }
   .confirm { border: 1px solid var(--warn); border-radius: 10px; padding: 12px; background: #1d1810; }
+  .ask { border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 14px; } .ask p { margin: 6px 0; color: var(--muted); }
+  .ask .btns { display: flex; gap: 8px; margin-top: 10px; } #ear-yes { background: var(--accent); color: #07121c; } #ear-no, #work-stop { background: var(--chip); color: var(--text); }
   .confirm .what { font-weight: 600; }
   .confirm pre { margin: 6px 0; white-space: pre-wrap; color: var(--muted); font-size: 13px; }
   .confirm .risk { color: var(--warn); font-size: 13px; }
@@ -48,6 +50,8 @@
   #text { flex: 1; font: inherit; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
     background: var(--panel); color: var(--text); }
   #talk { background: var(--accent); color: #07121c; min-width: 120px; }
+  #ear { background: var(--chip); color: var(--text); } #ear.on { background: var(--accent); color: #07121c; }
+  [hidden] { display: none !important; }
   #talk.on { background: var(--warn); }
   #send { background: var(--chip); color: var(--text); }
   /* side panel (AIRA docked on the right, about 440 px wide): one column, agents as chips on top,
@@ -67,7 +71,7 @@
     .msg { max-width: 100%; }
     footer { padding: 10px 14px; gap: 6px; flex-wrap: wrap; }
     #text { min-width: 0; flex: 1 1 100%; }
-    #send, #talk { flex: 1; min-width: 0; padding: 8px 10px; }
+    #send, #talk, #ear { flex: 1; min-width: 0; padding: 8px 10px; }
   }
 </style>
 </head>
@@ -80,13 +84,18 @@
   <section id="log" aria-live="polite"></section>
   <aside>
     <div><h2>Agents</h2><div id="agents"></div></div>
+    <div id="work" class="ask" hidden><div id="work-text"></div><div class="btns"><button id="work-stop">Stop</button></div></div>
     <div><h2>Waiting for you</h2><div id="confirms"><div id="none">Nothing to confirm.</div></div></div>
+    <div id="ear-ask" class="ask" hidden><div class="what">Talk to AIRA without a key?</div>
+      <p>She can listen for "Hey AIRA". What she hears stays on this machine and is forgotten at once. You can turn it off at any time.</p>
+      <div class="btns"><button id="ear-yes">Turn on</button><button id="ear-no">Not now</button></div></div>
   </aside>
 </main>
 <footer>
   <input id="text" placeholder="Type a command, or press Ctrl+Space to talk" autocomplete="off">
   <button id="send">Send</button>
   <button id="talk">Talk</button>
+  <button id="ear" hidden title="Hands-free talking: AIRA listens for her name. Nothing leaves this machine.">Hey AIRA: off</button>
 </footer>
 <script>
 const TOKEN = "__AIRA_TOKEN__";
@@ -143,6 +152,20 @@ function closeConfirm(ev) {
   if (!document.querySelector(".confirm")) $("none").style.display = "";
 }
 
+let earOn = false, earTimer;
+function ear(ev) {
+  earOn = ev.on; const b = $("ear");
+  b.hidden = !ev.asked; b.classList.toggle("on", ev.on); b.textContent = "Hey AIRA: " + (ev.on ? "on" : "off");
+  $("ear-ask").hidden = ev.asked;
+  clearTimeout(earTimer);
+  if (ev.for > 0) { b.textContent = "I'm listening"; earTimer = setTimeout(() => { b.textContent = "Hey AIRA: " + (earOn ? "on" : "off"); }, ev.for * 1000); }
+}
+function setEar(on) { post("/ear", { on }).then(r => { if (r.error) addMsg("aira", r.error, "AIRA", []); }); }
+$("work-stop").onclick = () => post("/work/stop");
+$("ear").onclick = () => setEar(!earOn);
+$("ear-yes").onclick = () => setEar(true);
+$("ear-no").onclick = () => setEar(false);
+
 const es = new EventSource("/events?token=" + TOKEN);
 es.onmessage = (m) => {
   const ev = JSON.parse(m.data);
@@ -155,6 +178,8 @@ es.onmessage = (m) => {
     case "route": for (const r of ev.route) agent(r.agent, true, "queued"); break;
     case "agent_start": agent(ev.agent, true, "working"); break;
     case "agent_done": agent(ev.agent, false, ev.outcome + (ev.tools.length ? " · " + ev.tools.join(", ") : "")); break;
+    case "ear": ear(ev); break;
+    case "work": $("work").hidden = !ev.text; $("work-text").textContent = ev.text; break;
     case "confirm": showConfirm(ev); break;
     case "confirm_done": closeConfirm(ev); break;
   }

@@ -51,7 +51,7 @@ def main() -> int:
 
     def ask(name: str, said: str, *has: str) -> str:
         r = o.handle(said).reply
-        check(name, all(h in r for h in has), f"{said} -> {r}")
+        check(name, all(h in r for h in has) and "Not verified" not in r, f"{said} -> {r}")
         return r
 
     log = o.config.data_dir / "reminderd.log"

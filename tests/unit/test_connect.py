@@ -269,3 +269,27 @@ def test_unknown_tool_and_bad_args_are_rejected(svc):
     dev, _ = connect(svc, answer=True)
     assert not svc.run("connect", "format_disk", {}, dev)["allowed"]
     assert not svc.run("connect", "media", {"action": "explode"}, dev)["allowed"]
+
+
+# ---------------- AIRA on the phone (phase 10, step 7)
+
+def test_airas_question_says_whether_the_screen_lock_is_needed(svc):
+    dev, fw = connect(svc, answer=False)
+    svc._aira_event({"event": "confirm", "id": "a", "tool": "claude_code", "risks": ["exec", "send_off_machine"], "summary": "let Claude Code fix the total"})
+    svc._aira_event({"event": "confirm", "id": "b", "tool": "look_up", "risks": ["send_off_machine"], "summary": "search for: tea"})
+    a, b = (m for m in fw.sent if m.get("event") == "confirm")
+    assert a["strong"] is True and b["strong"] is False and a["summary"] == "let Claude Code fix the total"
+
+
+def test_running_work_is_kept_until_it_ends(svc):
+    connect(svc, answer=False)
+    svc._aira_event({"event": "work", "text": "Claude on LampShop: reading lamp.py (1 min)"})
+    assert svc.work.startswith("Claude on LampShop") and svc.activity()["aira"]["work"] == svc.work
+    svc._aira_event({"event": "link", "up": False})                # AIRA was closed: whatever ran has ended with her
+    assert svc.work == ""
+
+
+def test_lists_and_stop_go_to_airas_own_address(svc, monkeypatch):
+    posted = []
+    monkeypatch.setattr(svc.aira, "post", lambda path, body, timeout=15: posted.append(path) or {"ok": True, "reminders": []})
+    assert svc.aira.lists()["reminders"] == [] and svc.aira.stop_work() and posted == ["/lists", "/work/stop"]

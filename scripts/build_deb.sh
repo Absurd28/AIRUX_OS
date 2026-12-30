@@ -121,7 +121,8 @@ dpkg-deb --root-owner-group -Zxz -z6 --build "$STAGE" "$OUT/aira_${VERSION}_amd6
 echo "== models (2B tier, embeddings, speech in and out)"
 mkdir -p "$MSTAGE/opt/aira/models"
 for f in Qwen3.5-2B-Q4_K_M.gguf nomic-embed-text-v1.5.Q8_0.gguf kokoro-v1.0.onnx voices-v1.0.bin \
-         ggml-base.en.bin en_US-ljspeech-medium.onnx en_US-ljspeech-medium.onnx.json; do
+         ggml-base.en.bin en_US-ljspeech-medium.onnx en_US-ljspeech-medium.onnx.json \
+         silero_vad_16k_op15.onnx melspectrogram.onnx embedding_model.onnx; do
     cp "$WORK/models/$f" "$MSTAGE/opt/aira/models/"
 done
 MSIZE=$(du -sk --exclude=DEBIAN "$MSTAGE" | cut -f1)

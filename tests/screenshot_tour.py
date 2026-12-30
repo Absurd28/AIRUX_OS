@@ -38,7 +38,7 @@ for line in urllib.request.urlopen(f"{base}/events?token={token}", timeout=limit
     ev = json.loads(line[6:])
     if ev.get("ts", t0) < t0 - 1:
         continue
-    if ev.get("event") == "confirm" and ev.get("tool") in ("browser", "web_search"):
+    if ev.get("event") == "confirm" and ev.get("tool") in ("browser", "look_up"):
         post("/confirm", {"id": ev["id"], "yes": True})
     if ev.get("event") == "aira":
         print(ev.get("text", ""))

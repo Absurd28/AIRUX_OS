@@ -151,7 +151,7 @@ def test_transcriber_multipart_roundtrip(tmp_path):
     finally:
         srv.shutdown()
     assert seen["ctype"].startswith("multipart/form-data; boundary=")
-    assert b'name="file"; filename="a.wav"' in seen["body"] and b"RIFFxxxxWAVE" in seen["body"]
+    assert b'name="file"; filename="speech.wav"' in seen["body"] and b"RIFFxxxxWAVE" in seen["body"]
     assert b'name="response_format"\r\n\r\njson' in seen["body"]
 
 

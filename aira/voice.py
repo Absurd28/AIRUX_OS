@@ -3,13 +3,13 @@
     python -m aira.voice             push-to-talk in the terminal (Enter starts, Enter stops)
     python -m aira.voice --file x.wav   one command from a WAV file
 
-The "Hey AIRA" wake word (openWakeWord) is not trained yet; push-to-talk replaces it until
-it is. Phase 7 binds push-to-talk to a key in the AIRA shell.
+In the panel, push-to-talk is Ctrl+Space, and "Hey AIRA" works once it is turned on (aira.free_talk).
 Everything runs locally: whisper-server, llama-server and the voices need no network.
 """
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
@@ -21,6 +21,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import wave
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -64,6 +65,46 @@ class STTError(RuntimeError):
     pass
 
 
+def unloop(text: str) -> str:
+    """On a short or odd sound whisper can write the same few words over and over ("OKIRA, OKIRA, OKIRA, ..."): keep them once.
+    Its notes, like [BLANK_AUDIO], go."""
+    text = re.sub(r"\[[^\]]*\]|\((?:speaking|music|laugh|sigh|silence)[^)]*\)", " ", text).strip()
+    words = text.split()
+    plain = [w.strip(".,!?-").lower() for w in words]
+    for n in range(1, 5):                        # round and round, perhaps with a cut-off end
+        if len(words) >= 6 * n and sum(w == plain[i % n] for i, w in enumerate(plain)) >= 0.9 * len(words):
+            return " ".join(words[:n]).rstrip(",")
+    for n in range(2, len(words) // 2 + 1):      # the whole thing twice or more
+        if len(words) % n == 0 and plain == plain[:n] * (len(words) // n):
+            return " ".join(words[:n])
+    return text
+
+
+def as_wav(pcm: bytes, rate: int = 16000) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setparams((1, 2, rate, 0, "NONE", ""))
+        w.writeframes(pcm)
+    return buf.getvalue()
+
+
+def chime() -> None:
+    """Two soft notes: I heard you."""
+    import numpy as np
+    rate, exe = 24000, shutil.which("pacat")
+    if exe is None:
+        return                                    # only a sign; the panel shows it too
+
+    def note(f: float, seconds: float):
+        t = np.arange(int(rate * seconds)) / rate
+        return np.sin(2 * np.pi * f * t) * np.minimum(1, t / 0.01) * np.exp(-t * 18)
+    x = np.concatenate([note(660, 0.09), note(880, 0.25), np.zeros(rate // 10)]) * 8000
+    try:
+        subprocess.run([exe, "--raw", f"--rate={rate}", "--channels=1", "--format=s16le", "--client-name=AIRA"], input=x.astype("<i2").tobytes(), capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 class Transcriber:
     """Client for whisper.cpp's whisper-server (/inference), stdlib multipart upload."""
 
@@ -72,19 +113,26 @@ class Transcriber:
         self.timeout = timeout
 
     def transcribe(self, wav: Path) -> str:
+        return normalise_transcript(self._ask(wav.read_bytes(), VOCABULARY))
+
+    def raw(self, pcm: bytes) -> str:
+        """whisper's own words for a piece of 16 kHz sound, from memory. Without the hint: with it, it writes "AIRA" for any noise."""
+        return self._ask(as_wav(pcm), "")
+
+    def _ask(self, wav: bytes, hint: str) -> str:
         boundary = uuid.uuid4().hex
         parts = []
         for name, value in (("response_format", "json"), ("temperature", "0"), ("language", "en"),
-                            ("prompt", VOCABULARY)):
+                            ("prompt", hint)):
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
-        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{wav.name}"\r\n'
-                     f"Content-Type: audio/wav\r\n\r\n".encode() + wav.read_bytes() + b"\r\n")
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\n'
+                     f"Content-Type: audio/wav\r\n\r\n".encode() + wav + b"\r\n")
         parts.append(f"--{boundary}--\r\n".encode())
         req = urllib.request.Request(self.url + "/inference", data=b"".join(parts),
                                      headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                return normalise_transcript(json.loads(r.read()).get("text", "").strip())
+                return json.loads(r.read()).get("text", "").strip()
         except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError) as exc:
             raise STTError(f"speech recognition unavailable at {self.url}: {exc}") from exc
 
@@ -162,15 +210,24 @@ class VoiceSession:
         if saved and saved in FEMALE_VOICES.values() and not isinstance(speaker, PiperSpeaker):
             speaker.voice = saved
 
-    def handle_audio(self, wav: Path) -> VoiceTurn:
+    def handle_text(self, text: str, shown=lambda vt: None) -> VoiceTurn:
+        """A request that was heard without the talk key."""
+        return self._answer(VoiceTurn("", text), shown)
+
+    def handle_audio(self, wav: Path, shown=lambda vt: None) -> VoiceTurn:
+        """shown: called with the finished turn before it is spoken, so that the reply can be read while it is said."""
         t0 = time.monotonic()
         try:
             text = self.stt.transcribe(wav)
         except STTError as exc:
             vt = VoiceTurn(str(wav), "", spoken=f"I couldn't verify that: {exc}")
+            shown(vt)
             vt.speech = self.speaker.say(vt.spoken)
             return vt
-        vt = VoiceTurn(str(wav), text, stt_seconds=time.monotonic() - t0)
+        return self._answer(VoiceTurn(str(wav), text, stt_seconds=time.monotonic() - t0), shown)
+
+    def _answer(self, vt: VoiceTurn, shown) -> VoiceTurn:
+        text = vt.transcript
         if NON_SPEECH.match(text) or len(re.findall(r"\w+", text)) == 0:
             vt.spoken = DIDNT_CATCH
         else:
@@ -180,6 +237,7 @@ class VoiceSession:
             if getattr(vt.turn, "kind", "") == "voice" and not isinstance(self.speaker, PiperSpeaker):
                 self.speaker.voice = self.orch.vault.setting("voice", DEFAULT_VOICE)
             vt.spoken = spoken_text(vt.turn.reply)
+        shown(vt)
         t2 = time.monotonic()
         vt.speech = self.speaker.say(vt.spoken)
         vt.speak_seconds = time.monotonic() - t2

@@ -53,13 +53,14 @@ def gpu_status() -> dict:
                                          if Path("/usr/lib/wsl/lib/nvidia-smi").exists() else None)
     if not exe:
         raise ToolError("no NVIDIA GPU tools found (nvidia-smi missing)")
-    out = run([exe, "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw",
+    out = run([exe, "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,fan.speed",
                "--format=csv,noheader,nounits"])
     gpus = []
     for line in out.strip().splitlines():
-        name, temp, util, used, total, power = (x.strip() for x in line.split(","))
+        name, temp, util, used, total, power, fan = (x.strip() for x in line.split(","))
         gpus.append({"name": name, "temperature_c": temp, "utilization_percent": util,
-                     "memory_used_mib": used, "memory_total_mib": total, "power_w": power})
+                     "memory_used_mib": used, "memory_total_mib": total, "power_w": power,
+                     "fan_speed": f"{fan} percent" if fan.isdigit() else "not available: this GPU does not report it"})
     return {"gpus": gpus}
 
 

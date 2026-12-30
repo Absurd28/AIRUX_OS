@@ -268,8 +268,8 @@ def sound(monkeypatch):
             now["volume"] = level
         elif action == "mute":
             now["muted"] = not now["muted"]
-        elif action == "play_pause":
-            now["status"] = "Paused" if now["status"] == "Playing" else "Playing"
+        elif action in ("play", "pause"):
+            now["status"] = "Playing" if action == "play" else "Paused"
         else:
             now["song"] += 1
         return {"volume": now["volume"], "muted": now["muted"]}
@@ -287,13 +287,20 @@ def test_levels_and_music(home, tmp_path, sound):
     assert "the volume is 60%" in say("turn the volume up") and "the brightness is 30%" in say("set the brightness to 30%")
     assert "the volume is 0%" in say("turn the volume down by 90%") and "The volume is 0%" in say("what's the volume?")
     assert orch.handle("set the volume to 200%").kind == "ask" and sound["volume"] == 0
-    assert "Song 0 by Band is paused" in say("pause the music") and sound["log"].count("play_pause") == 1
+    assert "Song 0 by Band is paused" in say("pause the music") and sound["log"].count("pause") == 1
     say("pause the music")
-    assert sound["log"].count("play_pause") == 1                       # already paused: not started again
+    assert sound["log"].count("pause") == 1                            # already paused: not started again
     assert "Song 1 by Band is playing" in say("next song")
     assert "the sound is muted" in say("mute") and sound["log"].count("mute") == 1
     say("mute")
     assert sound["log"].count("mute") == 1
+
+
+def test_pause_never_starts_a_stopped_player(home, tmp_path, sound):
+    orch, _, _ = make(home, tmp_path, [])
+    sound["status"] = "Stopped"
+    assert "nothing is playing" in orch.handle("pause the music").reply and sound["log"] == []
+    assert "Song 1 by Band is playing" in orch.handle("next song").reply and sound["log"] == ["next", "play"]
 
 
 def test_no_player_is_said_plainly(home, tmp_path, sound):

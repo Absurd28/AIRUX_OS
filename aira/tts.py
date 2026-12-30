@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -35,6 +36,9 @@ class Speaker:
         self._voices: list[str] = []
         self._lock = threading.Lock()
         self._wlock = threading.Lock()
+        self.speaking, self.saying, self.ended = False, "", 0.0      # now, the words, and when it last ended
+        self._playing: subprocess.Popen | None = None
+        self._stopped = False
 
     def _engine(self) -> subprocess.Popen:
         """The speech worker process (started on first use, restarted if it died)."""
@@ -72,9 +76,27 @@ class Speaker:
             except subprocess.TimeoutExpired:
                 self._worker.kill()
 
+    # ---- somebody speaks while AIRA does
+    def _signal(self, what: int) -> None:
+        p = self._playing
+        if p is not None and p.poll() is None:
+            p.send_signal(what)
+
+    def pause(self) -> None:
+        """Silent within about a tenth of a second, until resume()."""
+        self._signal(signal.SIGSTOP)
+
+    def resume(self) -> None:
+        self._signal(signal.SIGCONT)
+
+    def interrupt(self) -> None:
+        self._stopped = True
+        self._signal(signal.SIGKILL)
+
     def say(self, text: str) -> dict:
         """Speak text. Returns what happened, never raises (a reminder must not die on audio)."""
         with self._lock:
+            self._stopped = False
             out = (self.out_dir or Path("/tmp")) / f"aira-say-{int(time.time() * 1000)}.wav"
             try:
                 seconds = self.synth(text, out)
@@ -85,12 +107,24 @@ class Speaker:
             exe = shutil.which("paplay")
             if not exe:
                 return {"spoken": False, "wav": str(out), "error": "paplay is not installed (pulseaudio-utils)"}
+            if self._stopped:                    # "stop" came while the sound was being made
+                return {"spoken": False, "wav": str(out), "error": "", "interrupted": True}
+            self.saying = text
+            # a short buffer, so that pause() is quiet at once
+            p = self._playing = subprocess.Popen([exe, "--latency-msec=60", "--client-name=AIRA", str(out)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            self.speaking = True
             try:
-                r = subprocess.run([exe, str(out)], capture_output=True, text=True, timeout=seconds + 15)
+                err = p.communicate(timeout=seconds + 30)[1]
             except subprocess.TimeoutExpired:
+                p.kill()
+                p.communicate()
                 return {"spoken": False, "wav": str(out), "error": "audio playback timed out"}
-            if r.returncode != 0:
-                return {"spoken": False, "wav": str(out), "error": r.stderr.strip() or f"paplay exit {r.returncode}"}
+            finally:
+                self.speaking, self.ended, self._playing = False, time.perf_counter(), None
+            if self._stopped:
+                return {"spoken": False, "wav": str(out), "error": "", "interrupted": True}
+            if p.returncode != 0:
+                return {"spoken": False, "wav": str(out), "error": err.strip() or f"paplay exit {p.returncode}"}
             return {"spoken": True, "wav": str(out), "seconds": round(seconds, 2)}
 
 

@@ -107,3 +107,35 @@ size = 487614201
 sha256 = "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d"
 sha256_source = "upstream"
 license = "MIT"
+
+# hands-free ("Hey AIRA"); AIRA's own detector is in aira/data, trained by scripts/train_wake.py
+[[model]]
+name = "silero-vad"
+role = "vad"
+file = "silero_vad_16k_op15.onnx"
+url = "https://raw.githubusercontent.com/snakers4/silero-vad/v6.3/src/silero_vad/data/silero_vad_16k_op15.onnx"
+size = 1250932
+sha256 = "59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b"
+sha256_source = "upstream"            # the git blob hash of tag v6.3 matched
+license = "MIT"
+
+# only openWakeWord's sound features; its ready-made wake words are non-commercial and are not used
+[[model]]
+name = "sound-features-mel"
+role = "wake"
+file = "melspectrogram.onnx"
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx"
+size = 1087958
+sha256 = "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f"
+sha256_source = "tofu"
+license = "Apache-2.0"
+
+[[model]]
+name = "sound-features-embedding"
+role = "wake"
+file = "embedding_model.onnx"
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx"
+size = 1326578
+sha256 = "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f"
+sha256_source = "tofu"
+license = "Apache-2.0"

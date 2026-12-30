@@ -267,6 +267,10 @@ class SubAgent:
                 s, result, reason = self._carry_out(out, t, tool, args, untrusted)
                 untrusted = untrusted or (t is not None and result.ok and t.reads_others(result.data))
                 evidence.add(result.data if result.ok else {"error": result.error})
+                if t is not None and t.final and t.say is not None and result.ok:
+                    out.outcome = "reply"
+                    out.text = "\n".join([t.say(result.data, command or task), *guard.status_lines(out.tool_calls)])
+                    return out
                 # layer 4: a lookup that fails twice means stop, never keep guessing arguments
                 if guard.on(4) and not result.ok and sum(1 for c in out.tool_calls if c.tool == tool
                                          and not (c.result or {}).get("ok")) >= 2:
@@ -405,7 +409,7 @@ def parse_free_step(content: str) -> dict:
     return {"tool": "reply", "args": {"text": content.strip()}}
 
 
-TEXT_TOOLS = {"search_notes", "read_document", "summarize_document", "arxiv_search", "web_search", "fetch_page"}
+TEXT_TOOLS = {"search_notes", "read_document", "summarize_document", "arxiv_search", "fetch_page"}
 
 
 def research_sources(ok_calls: list[Step]) -> list[citations.Source] | None:
@@ -432,9 +436,6 @@ def research_sources(ok_calls: list[Step]) -> list[citations.Source] | None:
         elif s.tool == "arxiv_search":
             for p in d.get("papers", []):
                 add(p.get("url"), f"{p.get('title')}. {p.get('summary')}")
-        elif s.tool == "web_search":
-            for r in d.get("results", []):
-                add(r.get("url"), f"{r.get('title')}. {r.get('snippet')}")
         elif s.tool == "fetch_page":
             add(d.get("url"), d.get("text"))
     return out

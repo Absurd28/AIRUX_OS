@@ -229,19 +229,6 @@ def test_fetch_page_extracts_text():
         research.fetch_page("file:///etc/passwd")
 
 
-def test_web_search_lite_fallback_and_bot_check(monkeypatch):
-    lite = ("<a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fa&amp;rut=1\" "
-            "class='result-link'>Result A</a></td></tr><tr><td class='result-snippet'>About <b>A</b>.</td>")
-    pages = {"html.duckduckgo.com": "<html>anomaly detected</html>", "lite.duckduckgo.com": lite}
-    monkeypatch.setattr(research, "_get", lambda url, timeout=30: (pages[url.split("/")[2]], "text/html"))
-    r = research.web_search("x")
-    assert r["source"] == "lite.duckduckgo.com"
-    assert r["results"] == [{"title": "Result A", "url": "https://example.org/a", "snippet": "About A."}]
-    pages["lite.duckduckgo.com"] = "<html>please complete the challenge</html>"
-    with pytest.raises(research.ToolError, match="bot check"):
-        research.web_search("x")
-
-
 def test_summary_citation_stays_with_its_sentence():
     class LLM:
         def chat(self, msgs, schema, max_tokens=0):
@@ -255,14 +242,6 @@ def test_summary_citation_stays_with_its_sentence():
     r = research.make_summarize(LLM())(str(p))
     assert [s["text"] for s in r["sentences"]] == ["Cats sleep a lot [1].", "Dogs bark at 3 am [2]."]
     assert r["label"] == "verified"
-
-
-def test_web_search_parses_results(monkeypatch):
-    html = ('<div><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Farxiv.org%2Fabs%2F1'
-            '&amp;rut=x">Sparse <b>Attention</b></a><a class="result__snippet" href="x">Long <b>docs</b>.</a></div>')
-    monkeypatch.setattr(research, "_get", lambda url, timeout=30: (html, "text/html"))
-    r = research.web_search("sparse attention")
-    assert r["results"] == [{"title": "Sparse Attention", "url": "https://arxiv.org/abs/1", "snippet": "Long docs."}]
 
 
 def test_jupyter_runs_notebook(tmp_path):

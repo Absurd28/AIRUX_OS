@@ -51,8 +51,10 @@ address.
 | Method and path | What |
 | --- | --- |
 | `GET /v1/hello` | `{"app": "airox-connect", "protocol": 1}`, no token |
-| `GET /v1/info` | PC info, this device, `features`, AIRA link and input state |
+| `GET /v1/info` | PC info, this device, `features` (an app hides what the PC does not list), AIRA link and input state |
 | `GET /v1/status` | `summary` (cpu %, memory %, GPU, uptime, PC battery), AIRA busy |
+| `GET /v1/aira/lists` | `{"reminders": [{id, text, when, repeat, reminder}], "ideas": [{name, path, changed}], "waiting": [{id, text}]}`; `503` if AIRA isn't running |
+| `GET /v1/aira/skills` | `{"skills": [{name, about, examples}]}`: sentences AIRA understands |
 | `GET /v1/activity` | running apps, AIRA's recent transcript, recent actions, Phagos status |
 | `GET /v1/tasks/processes` | Task Manager groups (app, background, system) with their processes |
 | `GET /v1/tasks/performance` | CPU, memory, disks, network, GPUs, each with a 60-sample history |
@@ -95,10 +97,13 @@ reused process id is never ended by mistake.
 
 Text frames, JSON. From the PC:
 
-- `hello` `{pc, aira, busy, input, time, transcript}`
+- `hello` `{pc, aira, busy, work, input, time, transcript}`
 - `aira` `{event, ...}`: AIRA's shell events, relayed: `you` (`via`), `thinking`, `aira` (`text`,
   `tags`, `calls`), `idle`, `spoken` (`voice.wav`), `confirm` (AIRA's own: `id`, `tool`, `args`,
-  `risks`), `confirm_done`, `link` (`up`), `error`. After a reconnect the shell replays its recent
+  `risks`, `strong`, and `summary` in plain words when AIRA has them), `confirm_done`, `work` (`text`: what
+  goes on in the background, such as Claude Code or a build; empty when it is over), `link` (`up`), `error`.
+  An `aira` reply may carry `files` `[{name, path}]`, documents AIRA just made (fetch one with the tool
+  `send_files`), and `sources` `[{n, title, url}]`, the pages an answer comes from. After a reconnect the shell replays its recent
   history, so clients drop duplicates (same `ts` and text).
 - `confirm` `{id, source, tool, args, risks, summary, strong, timeout}`: a broker confirmation for
   this phone. `strong` asks the app to require the screen lock or biometrics before yes.
@@ -114,6 +119,7 @@ Text frames, JSON. From the PC:
 From the phone:
 
 - `say` `{text}`: a typed command for AIRA
+- `stop_work` `{}`: stop Claude Code or a build
 - `answer` `{id, yes, src}`: `src: "aira"` answers AIRA's own confirmation, otherwise a broker one
 - `input` `{op: "start"}` or `{op: "pointer", dx, dy}`, `{op: "button", button: left|right|middle, down}`,
   `{op: "scroll", dx, dy}`, `{op: "key", keysym, down}`, `{op: "text", text}`

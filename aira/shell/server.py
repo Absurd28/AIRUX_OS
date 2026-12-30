@@ -6,6 +6,10 @@ POST /command        {"text": ...}            run a typed command
 POST /confirm        {"id": ..., "yes": bool}  answer a pending confirmation
 POST /ptt/start      start push-to-talk recording;  POST /ptt/stop  stop and run it
 POST /ptt/toggle     start or stop (the global Ctrl+Space shortcut runs aira-ptt)
+POST /heard          {"text"}  the listener opened the panel, and this was said with the name
+POST /ear            {"on": bool}  hands-free talking on or off
+POST /work/stop      stop Claude Code or a build
+POST /lists          reminders, ideas and what AIRA waits for (AIROX Connect shows them on the phone)
 POST /voice_file     {"path", "quiet"}  a recording from a paired phone (AIROX Connect's runtime folder only)
 
 Security: only 127.0.0.1; every POST needs the per-session token (X-AIRA-Token header), and the
@@ -28,6 +32,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import settings
+from .. import hands_free
+from ..approval import classify
+from ..quiet import Quiet
 
 STATIC = Path(__file__).parent / "static"
 CONFIRM_TIMEOUT = 120.0
@@ -50,6 +57,36 @@ def tags_for(reply: str) -> list[str]:
     return tags
 
 
+MADE_BY = ("document", "save_report")             # their files may go to the phone; a copy of the memory never does
+
+
+def made_and_read(turn) -> dict:
+    """The documents AIRA just made, and the pages an answer comes from."""
+    from ..tools.base import expand
+    files, sources = [], []
+    for s in (s for r in turn.runs for s in r.tool_calls):
+        data = (s.result or {}).get("data")
+        if not isinstance(data, dict):
+            continue
+        if s.tool in MADE_BY and s.verified and data.get("file") and (p := expand(str(data["file"]))).is_file():
+            files.append({"name": p.name, "path": str(p)})
+        for x in data.get("sources") or []:
+            if isinstance(x, dict) and re.match(r"https?://", str(x.get("url", ""))):
+                sources.append({"n": x.get("n"), "title": str(x.get("title") or x.get("site") or "")[:120], "url": x["url"]})
+    return ({"files": files} if files else {}) | ({"sources": sources[:10]} if sources else {})
+
+
+def lists(vault) -> dict:
+    """What the user may want to read on the phone. Only reading."""
+    from .. import schedule, watch
+    from ..tools.ideas import idea_files
+    now = vault.clock()
+    coming = [i for i in schedule.every(vault) if schedule.at(i) >= now]
+    return {"reminders": [{"id": i.id, "text": i.text, "when": i.event_time[:16], "repeat": i.meta.get("repeat", ""), "reminder": schedule.is_reminder(i)} for i in coming[:60]],
+            "ideas": [{"name": p.stem, "path": str(p), "changed": p.stat().st_mtime} for p in idea_files()[:60]],
+            "waiting": [{"id": j["id"], "text": watch.what(j)} for j in watch.waiting(vault)]}
+
+
 def voice_dir() -> Path | None:
     """AIROX Connect's private runtime folder, where it puts phone recordings for /voice_file."""
     base = os.environ.get("XDG_RUNTIME_DIR")
@@ -57,7 +94,36 @@ def voice_dir() -> Path | None:
 
 
 READY_WAIT = 120.0   # seconds a command waits for AIRA to finish loading
+BUSY = "Give me a moment, I'm still busy with the last one."
 STARTING = "I'm still starting up. Try again in a few seconds."
+
+
+class _Mute:
+    """Stands in for AIRA's voice until it is loaded."""
+    speaking, saying, ended = False, "", 0.0
+
+    def say(self, text: str) -> dict:
+        return {"spoken": False, "error": "voice is not available"}
+
+    def interrupt(self) -> None: ...
+    def pause(self) -> None: ...
+    def resume(self) -> None: ...
+
+
+_MUTE = _Mute()
+
+
+class Question:
+    """A confirmation that waits for its answer."""
+
+    def __init__(self, cid: str, tool: str, args: dict, event: dict):
+        self.id, self.tool, self.args, self.event = cid, tool, args, event
+        self.done, self.wake = threading.Event(), threading.Event()
+        self.answer: bool | str = False
+        self.shown = time.perf_counter()
+        self.asked_at: float | None = None           # when it had been said aloud; only after that a spoken yes counts
+        self.on_screen = False                        # it is only on the screen: nothing could be said aloud
+        self.again = ""
 
 
 class Shell:
@@ -71,7 +137,13 @@ class Shell:
         self._ready = threading.Event()
         self._subs: list[queue.Queue] = []
         self._lock = threading.Lock()
-        self.pending: dict[str, dict] = {}
+        self.pending: dict[str, Question] = {}
+        self.aloud = False                            # this request was spoken at this machine, so its questions are, too
+        self.free = None                              # aira.free_talk.FreeTalk, once hands-free talking is on
+        self.quiet = Quiet(hands_free.folder() / "quiet.json")
+        self.key_down = self.let_go = 0.0             # the talk key
+        self.asleep, self.closing = threading.Event(), threading.Event()
+        self.work = {"event": "work", "text": ""}      # what runs in the background now
         self.history: list[dict] = []
         self.busy = threading.Lock()
         self.httpd: ThreadingHTTPServer | None = None
@@ -94,7 +166,9 @@ class Shell:
             for ev in self.history:
                 q.put(ev)
             for p in self.pending.values():
-                q.put(p["event"])
+                q.put(p.event)
+        q.put(self.ear_state())
+        q.put(self.work)
         return q
 
     def unsubscribe(self, q: queue.Queue) -> None:
@@ -110,26 +184,184 @@ class Shell:
         described = self.orch.registry.get(tool) if self.orch is not None else None
         if described is not None and described.describe is not None:
             ev["summary"], ev["spoken"] = described.describe(args)
-        done = threading.Event()
+        q = Question(cid, tool, args, ev)
         with self._lock:
-            self.pending[cid] = {"event": ev, "done": done, "answer": False}
+            self.pending[cid] = q
         self.publish(ev)
-        answered = done.wait(CONFIRM_TIMEOUT)
+        self._wait_for(q)
         with self._lock:
-            answer = self.pending.pop(cid)["answer"] if answered else False
+            answered = q.done.is_set()
+            answer = q.answer if answered else False
             self.pending.pop(cid, None)
-        self.publish({"event": "confirm_done", "id": cid, "yes": answer,
+        self.publish({"event": "confirm_done", "id": cid, "yes": bool(answer),
                       "why": "answered" if answered else "timed out (denied)"})
         return answer
 
-    def answer(self, cid: str, yes: bool) -> bool:
+    def _wait_for(self, q: Question) -> None:
+        end = time.monotonic() + CONFIRM_TIMEOUT
+        line = f"Should I {q.event['spoken']}?" if q.event.get("spoken") else "I need your okay for something. It's on your screen. Should I go ahead?"
+        if self.aloud:
+            self.quiet.down("question")          # so that the yes is heard over the music
+        try:
+            while not q.done.is_set():
+                if self.aloud and line:
+                    said = self.speaker.say(line)
+                    if said.get("spoken"):
+                        q.asked_at = time.perf_counter()
+                    elif said.get("error"):
+                        q.on_screen = True
+                elif not self.aloud:
+                    q.on_screen = True
+                if q.done.is_set() or not q.wake.wait(max(0.0, end - time.monotonic())):
+                    return
+                q.wake.clear()
+                line = q.again
+        finally:
+            self.quiet.up("question")
+
+    def answer(self, cid: str, yes: bool, hands_free: bool = False) -> bool:
+        """hands_free: heard without the talk key; the broker decides whether that is enough."""
         with self._lock:
             p = self.pending.get(cid)
-            if p is None:
+            if p is None or p.done.is_set():
                 return False
-            p["answer"] = bool(yes)
-            p["done"].set()
+            p.answer = "hands-free" if yes and hands_free else bool(yes)
+            p.done.set()
+            p.wake.set()
+        self.speaker.interrupt()
         return True
+
+    @property
+    def question(self) -> Question | None:
+        """What AIRA is waiting for now."""
+        with self._lock:
+            return next((p for p in self.pending.values() if not p.done.is_set()), None)
+
+    def ask_again(self, q: Question, line: str) -> None:
+        q.again = line
+        q.wake.set()
+
+    # ---- speaking and listening
+    @property
+    def speaker(self):
+        return self.voice.speaker if self.voice is not None else _MUTE
+
+    @property
+    def talking(self) -> bool:
+        """The talk key is on."""
+        return getattr(self.recorder, "proc", None) is not None
+
+    def note(self, text: str) -> None:
+        self.publish({"event": "aira", "text": text, "tags": []})
+
+    def say(self, text: str) -> None:
+        """A line of AIRA's own, on the page and aloud."""
+        self.note(text)
+        self.speaker.say(text)
+
+    def ear_state(self) -> dict:
+        on = self.free is not None and self.free.on
+        return {"event": "ear", "on": on, "asked": hands_free.wanted() is not None,
+                "for": round(max(0.0, self.free.open_until - time.perf_counter()), 1) if on else 0}
+
+    def listen(self, on: bool, keep: bool = True) -> dict:
+        """Hands-free talking. keep: it is the user's choice, so it is remembered."""
+        if on and self.free is None:
+            if self.voice is None:
+                return {"ok": False, "error": STARTING}
+            try:
+                from ..free_talk import FreeTalk
+                from ..tools.levels import locked
+                from ..voice import chime, normalise_transcript
+                self.free = FreeTalk(self, self.voice.stt.raw, normalise_transcript, locked, lambda: threading.Thread(target=chime, daemon=True).start())
+            except Exception as exc:
+                return {"ok": False, "error": f"I can't listen for my name here: {exc}"}
+        if keep:
+            hands_free.want(on)
+        if self.free is not None:
+            self.free.switch(on)
+        self.publish(self.ear_state())
+        return {"ok": True, "on": on}
+
+    def woken(self, text: str) -> None:
+        """The listener opened the panel."""
+        def work():
+            if not self._wait_ready():
+                self.note(STARTING)
+            elif text:
+                self.said(text)
+            else:
+                self.say(self.orch.persona.welcome())
+                if self.free is not None:
+                    self.free.answered(asked=True)
+        threading.Thread(target=work, daemon=True).start()
+
+    def sleep(self) -> None:
+        self.say(self.orch.persona.good_night())
+        self.asleep.set()
+
+    def said(self, text: str) -> None:
+        """A request that was heard without the talk key."""
+        if self.busy.locked():
+            threading.Thread(target=self.say, args=(BUSY,), daemon=True).start()
+            return
+        self._voice_turn(lambda shown: self.voice.handle_text(text, shown))
+
+    # ---- Claude Code, builds and AI chats, which go on in the background
+    def _follow(self, code) -> None:
+        ask, claude = code.claude.ask, code.claude
+
+        def when_free(folder, what: str) -> bool:
+            """One question at a time: it waits until the user is done with AIRA, and is a no if that takes too long or the run is over."""
+            run, end = claude.run, time.monotonic() + 600
+            while not self.busy.acquire(timeout=0.5):
+                if self.closing.is_set() or run.state != "working" or time.monotonic() > end:
+                    return False
+            try:
+                while self.talking and not self.closing.wait(0.1):
+                    pass
+                self.aloud = True                  # it may be minutes after the request: nobody is looking at the panel
+                return run.state == "working" and not self.closing.is_set() and ask(folder, what)
+            finally:
+                self.aloud = False
+                self.publish({"event": "idle"})
+                self.busy.release()
+
+        def dropped() -> None:
+            """The run is over, so what it was asking for is no longer to be allowed."""
+            if (q := self.question) is not None and q.tool == "claude_does":
+                self.answer(q.id, False)
+
+        def done(run) -> None:
+            if run.state == "stopped" and not run.why:      # the user stopped it and has had an answer
+                return
+            from ..claude_code import report
+            own = [x for x in run.said.splitlines()[:20] if x.strip()]
+            self.announce(report(run) + ("\n▪ Claude's own words, which I didn't check:" + "".join(f"\n▪ {x}" for x in own) if own else ""))
+        claude.ask, claude.show, claude.tell, claude.stopped = when_free, self.show_work, done, dropped
+        code.builder.show = self.show_work
+        code.builder.tell = code.editors.tell = self.announce
+
+    def show_work(self, line: str) -> None:
+        self.work = {"event": "work", "text": line}
+        self.publish(self.work)
+
+    def announce(self, text: str) -> None:
+        """Something the user is waiting for is over: on the page at once, aloud when nobody is speaking."""
+        if self.closing.is_set():
+            return
+        self.note(text)
+
+        def aloud() -> None:
+            from ..voice import spoken_text
+            with self.busy:
+                if not self.closing.is_set():
+                    self.speaker.say(spoken_text(text))
+        threading.Thread(target=aloud, daemon=True).start()
+
+    def stop_work(self) -> bool:
+        code = getattr(getattr(self.orch, "registry", None), "code", None)
+        return bool(code and (code.claude.stop("you pressed Stop") or code.builder.stop()))
 
     # ---- running commands
     def attach(self, orch, voice_session=None, recorder=None) -> None:
@@ -137,7 +369,10 @@ class Shell:
         self.recorder = recorder or self.recorder
         orch.listeners.append(self.publish)
         self.orch = orch
+        if getattr(orch.registry, "code", None) is not None:
+            self._follow(orch.registry.code)
         self._ready.set()
+        self.quiet.up()                            # what an earlier run may have left turned down
 
     def _wait_ready(self) -> bool:
         """The panel opens before AIRA has loaded (attach): a command given meanwhile waits for her."""
@@ -146,7 +381,7 @@ class Shell:
     def _finish(self, turn) -> None:
         self.publish({"event": "aira", "text": turn.reply, "kind": turn.kind, "tags": tags_for(turn.reply),
                       "calls": [{"agent": r.agent, "tool": s.tool, "args": s.args, "verified": s.verified}
-                                for r in turn.runs for s in r.tool_calls]})
+                                for r in turn.runs for s in r.tool_calls], **made_and_read(turn)})
 
     def run_text(self, text: str, via: str = "typed") -> None:
         def work():
@@ -170,15 +405,56 @@ class Shell:
         if action == "toggle":
             action = "stop" if self.recorder.proc is not None else "start"
         if action == "start":
+            self.key_down, self.let_go = time.perf_counter(), float("inf")
+            self.speaker.interrupt()               # she stops talking and listens
+            self.quiet.down()
             self.recorder.start()
             self.publish({"event": "listening"})
             return {"ok": True, "state": "listening"}
-        self.run_audio(self.recorder.stop())
+        try:
+            wav = self.recorder.stop()
+        finally:
+            self.let_go = time.perf_counter()
+            self.quiet.up()
+        if (q := self.question) is not None:
+            threading.Thread(target=self._spoken_answer, args=(q, wav, self.key_down), daemon=True).start()
+        else:
+            self.run_audio(wav)
         return {"ok": True, "state": "thinking"}
 
     def run_audio(self, wav: Path, quiet: bool = False, via: str = "voice") -> threading.Thread:
         """What happens after push-to-talk stops: transcribe, run, show and speak the reply.
         quiet: synthesise the reply but do not play it on the PC (a phone plays it instead)."""
+        return self._voice_turn(lambda shown: self.voice.handle_audio(wav, shown), quiet, via)
+
+    def _spoken_answer(self, q: Question, wav: Path, since: float) -> None:
+        """The talk key was held while AIRA waited for a yes or no."""
+        try:
+            text = self.voice.stt.transcribe(wav)
+        except Exception as exc:
+            self.ask_again(q, "I couldn't hear your answer. Use the buttons instead.")
+            self.note(f"I couldn't hear your answer ({exc}).")
+            return
+        self.publish({"event": "you", "text": text or "(nothing heard)", "via": "voice"})
+        verdict = classify(text)
+        known = q.shown if q.on_screen else q.asked_at          # nobody can agree to what they have not been asked yet
+        if verdict == "no":
+            self.answer(q.id, False)
+        elif known is None or since <= known:
+            self.ask_again(q, "Now I've asked. Is that a yes?")
+        elif verdict == "yes":
+            self.answer(q.id, True)
+        else:
+            self.ask_again(q, "Was that a yes or a no?")
+
+    def _voice_turn(self, turn, quiet: bool = False, via: str = "voice") -> threading.Thread:
+        def shown(vt) -> None:
+            self.publish({"event": "you", "text": vt.transcript or "(nothing heard)", "via": via})
+            if vt.turn is not None:
+                self._finish(vt.turn)
+            else:
+                self.publish({"event": "aira", "text": vt.spoken, "tags": []})
+
         def work():
             with self.busy:
                 self.publish({"event": "thinking"})
@@ -189,17 +465,19 @@ class Shell:
                 speaker = self.voice.speaker
                 was = speaker.play
                 speaker.play = was and not quiet
+                self.aloud = not quiet
                 try:
-                    vt = self.voice.handle_audio(wav)
+                    vt = turn(shown)
+                except Exception as exc:
+                    self.publish({"event": "aira", "text": f"I couldn't verify that: {exc}", "tags": ["not sure"]})
+                    self.publish({"event": "idle"})
+                    return
                 finally:
-                    speaker.play = was
-                self.publish({"event": "you", "text": vt.transcript or "(nothing heard)", "via": via})
-                if vt.turn is not None:
-                    self._finish(vt.turn)
-                else:
-                    self.publish({"event": "aira", "text": vt.spoken, "tags": []})
+                    speaker.play, self.aloud = was, False
                 self.publish({"event": "spoken", "ok": bool(vt.speech.get("spoken")), "voice": vt.speech})
                 self.publish({"event": "idle"})
+                if self.free is not None and not quiet and not vt.speech.get("interrupted"):
+                    self.free.answered(asked=getattr(vt.turn, "kind", "") == "ask" or vt.spoken.rstrip().endswith("?"))
         th = threading.Thread(target=work, daemon=True)
         th.start()
         return th
@@ -298,10 +576,22 @@ class Shell:
                         if body.get("action") == "set":
                             out = settings.apply(shell.orch, body, shell.voice)
                         else:
-                            out = settings.state(shell.orch, shell.voice)
+                            out = settings.state(shell.orch, shell.voice) | {"hands_free": bool(hands_free.wanted())}
                     except settings.SettingsError as exc:
                         return self._send(400, json.dumps({"ok": False, "error": str(exc)}).encode())
                     return self._send(200, json.dumps(out, default=str).encode())
+                if self.path == "/ear":
+                    out = shell.listen(bool(body.get("on")))
+                    return self._send(200 if out["ok"] else 503, json.dumps(out).encode())
+                if self.path == "/work/stop":        # works also while AIRA is asking or talking
+                    return self._send(200, json.dumps({"ok": shell.stop_work()}).encode())
+                if self.path == "/lists":
+                    if shell.orch is None:
+                        return self._send(503, b'{"error":"AIRA is not ready"}')
+                    return self._send(200, json.dumps(lists(shell.orch.vault)).encode())
+                if self.path == "/heard":
+                    shell.woken(str(body.get("text", "")).strip()[:500])
+                    return self._send(202, b'{"ok":true}')
                 if self.path == "/confirm":
                     ok = shell.answer(str(body.get("id", "")), bool(body.get("yes")))
                     return self._send(200 if ok else 404, json.dumps({"ok": ok}).encode())
@@ -329,5 +619,14 @@ class Shell:
         return self.httpd
 
     def stop(self) -> None:
+        self.closing.set()
+        if code := getattr(getattr(self.orch, "registry", None), "code", None):
+            code.editors.closing.set()
+            code.claude.stop()
+            code.builder.stop()
+        if self.free is not None:
+            self.free.close()
+        self.quiet.up("question")
+        self.quiet.up()
         if self.httpd:
             self.httpd.shutdown()

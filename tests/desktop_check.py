@@ -63,7 +63,7 @@ for line in urllib.request.urlopen(f"{base}/events?token={token}"):
     if not line.startswith(b"data: "):
         continue
     ev = json.loads(line[6:])
-    if ev.get("event") == "confirm" and ev.get("tool") in ("browser", "web_search"):
+    if ev.get("event") == "confirm" and ev.get("tool") in ("browser", "look_up"):
         req = urllib.request.Request(f"{base}/confirm", json.dumps({"id": ev["id"], "yes": True}).encode(),
                                      {"X-AIRA-Token": token, "Content-Type": "application/json"})
         print("approved", ev["args"], urllib.request.urlopen(req).read(), flush=True)"""

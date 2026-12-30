@@ -1,0 +1,16 @@
+[Unit]
+Description=Listens for "Hey AIRA" while AIRA's panel is closed (does nothing until hands-free talking is turned on)
+Documentation=file:///usr/share/doc/aira/README.md
+After=graphical-session.target pipewire-pulse.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/aira/run aira.listener
+Restart=on-failure
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+MemoryMax=600M
+
+[Install]
+WantedBy=graphical-session.target

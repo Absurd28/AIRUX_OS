@@ -70,6 +70,12 @@ class AiraLink:
     def confirm(self, cid: str, yes: bool) -> bool:
         return bool(self.post("/confirm", {"id": cid, "yes": yes}).get("ok"))
 
+    def lists(self) -> dict:
+        return self.post("/lists", {})
+
+    def stop_work(self) -> bool:
+        return bool(self.post("/work/stop", {}).get("ok"))
+
     def settings(self) -> dict:
         return self.post("/settings", {})
 

@@ -255,6 +255,10 @@ UNNAMED = re.compile(
     r"(it|that|this|them|these|those)\b(?:\s+(off|on|up|down|back)\b)?", re.I)
 
 
+# "Rename ~/a.txt to ~/b.txt": both ends spelled out
+MOVED = re.compile(r"^\W*(?:(?:hey|please|aira|can you|could you|will you)\W+)*(?P<do>rename|move)\s+(?:the\s+)?(?:(?:file|folder)\s+)?(?P<source>(?:~|/)[^\s,;\"']+)\s+(?:to|into|as)\s+(?P<to>(?:~|/)[^\s,;\"']*[^\s,;\"'.?!])[\s.!?]*(?:please)?\W*$", re.I)
+
+
 def unnamed_command(command: str) -> str | None:
     """The question for a bare command ("Delete it."), or None. Only used when the router chose small talk."""
     for clause in CLAUSE.split(command):
@@ -274,6 +278,9 @@ def question(tool: Tool, args: dict, command: str, steps=()) -> str | None:
         if missing:
             from .guard import entity_question
             return entity_question([("file", args["path"])])
+    if tool.name in ("write_file", "document") and (m := MOVED.match(command)):
+        from .guard import entity_question          # a file made up in place of the one to be renamed
+        return entity_question([("path", m["source"])]) if not expand(m["source"]).exists() else f"Should I {m['do'].lower()} {m['source']}, and make no new file?"
     if tool.existing_entries is not None:
         thing = changed_entry(command)
         # an entry that was removed in this run may be added again: that is how a move would work

@@ -36,7 +36,7 @@ class Model(FakeLLM):
 def rig(home, tmp_path):
     """rig(script, yes=True) -> the orchestrator, with .asked and a clock that can be moved."""
     for d in ("Documents", "Downloads", "Desktop"):
-        (home / d).mkdir()
+        (home / d).mkdir(exist_ok=True)
 
     def build(script=(), yes=True):
         asked = []

@@ -84,4 +84,6 @@ async function show(ctx, { modelUp, onAsk }) {
   return panel;
 }
 
-module.exports = { show, ACTIONS };
+function close() { if (panel) panel.dispose(); }
+
+module.exports = { show, close, ACTIONS };

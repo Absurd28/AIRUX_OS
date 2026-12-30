@@ -8,6 +8,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .agents import PERSONA, AgentRun, SubAgent
 from .broker import Broker, Confirmer
@@ -133,6 +134,8 @@ class Orchestrator:
         self._suggestion: tuple[str, str, float] | None = None   # (command, suggested path, when)
         self.broker = Broker(self.registry, None, confirm,
                              sink=lambda e: vault.add("action", json.dumps(scrub(e), default=str), embed=False))
+        if self.registry.code is not None:
+            self.registry.code.claude.ask = self._claude_asks
         self.persona = Persona(config.user_names)
         self.companion = Companion(self.llm, self.persona, vault, slot=0)
         # slot 0 = orchestrator, 1..5 = sub-agents (wrapping if the server has fewer slots)
@@ -225,9 +228,13 @@ class Orchestrator:
             turn.reply = (f"I'm not sure{self.persona.address()} -- I can't see {phrase} from here."
                           + (" I can search the web for it if you like." if public else ""))
             turn.notes.append(f"L3 uncovered topic: {topic}")
+            if public and self.registry.talk is not None:
+                self.registry.talk.offers(("research", "look_up", {"query": command}))
             return turn
+        if read := self._about_code(command):
+            return self._as_read(turn, read)
         # what code can read from the words themselves needs no model to choose (aira.steps)
-        if read := steps.read(command, self.vault.clock()):
+        if read := steps.read(command, self.vault.clock(), self.registry.talk):
             return self._as_read(turn, read)
         try:
             # the memory voice commands (docs/ARCHITECTURE.md) always reach the tool: small talk must never
@@ -293,6 +300,21 @@ class Orchestrator:
         turn.reply = "\n".join(run.text for run in turn.runs if run.text)
         return turn
 
+
+    # ---- code: the user's projects and Claude Code
+    def _claude_asks(self, folder: Path, what: str) -> bool:
+        """Something Claude wants to do in a run. No answer is a no."""
+        return self.broker.execute("dev", "claude_does", {"project": folder.name, "what": what})[0].allowed
+
+    def _about_code(self, command: str) -> steps.Read | None:
+        code, talk = self.registry.code, self.registry.talk
+        if code is None:
+            return None
+        if talk is not None and talk.open_offer[0] and YES.match(command):
+            code.open = None                       # a yes to AIRA's own offer, not the missing words of a request
+            return None
+        step = code.read(command)
+        return steps.Read((("dev", step["tool"], step["args"]),), why="a request about code") if step else None
 
     def _as_read(self, turn: Turn, read: steps.Read) -> Turn:
         turn.notes.append(f"read by code: {read.why}")

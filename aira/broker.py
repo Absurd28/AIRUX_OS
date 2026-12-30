@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from .approval import hands_free
 from .tools.base import Registry, Risk, ToolError, ToolResult
 
 # confirm(agent, tool_name, args, risks) -> bool
@@ -97,7 +98,12 @@ class Broker:
             return Decision(False, f"rejected: could not assess risk: {exc}", {Risk.EXEC})
         if not tool.risky(args, untrusted):
             return Decision(True, "auto: no confirmation needed", risks)
-        if self.confirm(agent, tool_name, args, risks):
+        answer = self.confirm(agent, tool_name, args, risks)
+        if answer == "hands-free":            # heard by an open microphone: enough for a few small things only, and never after reading a page
+            if hands_free(tool_name, args) and not untrusted:
+                return Decision(True, "confirmed by user (by name, hands-free)", risks)
+            return Decision(False, "denied: this needs a click or the talk key", risks)
+        if answer:
             return Decision(True, "confirmed by user", risks)
         return Decision(False, "denied: user did not confirm", risks)
 

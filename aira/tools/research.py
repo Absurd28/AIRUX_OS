@@ -1,4 +1,4 @@
-"""Research agent tools: local notes and papers, datasets, arXiv and web search, page fetching,
+"""Research agent tools: local notes and papers, datasets, arXiv search, page fetching (web search is lookup.py),
 cited document summaries (checked sentence by sentence, layer 8) and Jupyter notebooks.
 
 Several searches at once go to the worker pool: each query is a part, approaches are a grep
@@ -7,7 +7,6 @@ subprocess or a pure-Python walk, chosen by the pheromone board.
 from __future__ import annotations
 
 import csv
-import html
 import html.parser
 import json
 import os
@@ -230,51 +229,6 @@ def _get(url: str, timeout: float = 30) -> tuple[str, str]:
     return raw.decode(charset.group(1) if charset else "utf-8", errors="replace"), ctype
 
 
-def _strip(s: str) -> str:
-    return html.unescape(re.sub(r"<[^>]+>", "", s)).strip()
-
-
-def _real_url(href: str) -> str:
-    href = html.unescape(href)
-    q = urllib.parse.urlparse(href)
-    if "uddg=" in (q.query or ""):
-        return urllib.parse.parse_qs(q.query)["uddg"][0]
-    return href
-
-
-def parse_ddg_html(body: str) -> list[dict]:
-    out = []
-    for m in re.finditer(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?'
-                         r'class="result__snippet"[^>]*>(.*?)</a>', body, re.S):
-        out.append({"title": _strip(m.group(2)), "url": _real_url(m.group(1)), "snippet": _strip(m.group(3))})
-    return out
-
-
-def parse_ddg_lite(body: str) -> list[dict]:
-    links = re.findall(r"""<a[^>]+href=["']([^"']+)["'][^>]*class=['"]result-link['"][^>]*>(.*?)</a>""", body, re.S)
-    snippets = re.findall(r"""class=['"]result-snippet['"][^>]*>(.*?)</td>""", body, re.S)
-    return [{"title": _strip(t), "url": _real_url(h), "snippet": _strip(snippets[i]) if i < len(snippets) else ""}
-            for i, (h, t) in enumerate(links)]
-
-
-def web_search(query: str, max_results: int = 5) -> dict:
-    """DuckDuckGo's HTML results (no API key), then its lite page. The query leaves the machine.
-    DuckDuckGo sometimes answers automated clients with a bot check; AIRA reports that plainly
-    and never tries to get around it."""
-    q = urllib.parse.urlencode({"q": query})
-    bot_check = False
-    for url, parse in (("https://html.duckduckgo.com/html/?" + q, parse_ddg_html),
-                       ("https://lite.duckduckgo.com/lite/?" + q, parse_ddg_lite)):
-        body, _ = _get(url)
-        results = parse(body)[:max_results]
-        if results:
-            return {"query": query, "source": url.split("/")[2], "results": results}
-        bot_check = bot_check or bool(re.search(r"anomaly|challenge|captcha", body, re.I))
-    if bot_check:
-        raise ToolError("DuckDuckGo answered with a bot check instead of results; try again later")
-    raise ToolError("the search pages returned no results (their format may have changed)")
-
-
 def fetch_page(url: str, max_chars: int = 8000) -> dict:
     body, ctype = _get(url)
     if "html" not in ctype and "<html" not in body[:500].lower():
@@ -399,9 +353,6 @@ def register(reg: Registry, pool=None, llm=None) -> None:
                  make_summarize(llm), entities=lambda a: [exists_path(a["path"], "document")], untrusted=True))
     reg.add(Tool("arxiv_search", A, "search arXiv for papers (sends the query to arxiv.org)",
                  {"query": S("search terms"), "max_results": I("how many", 1, 25)}, ["query"], arxiv_search,
-                 frozenset({Risk.SEND_OFF}), untrusted=True))
-    reg.add(Tool("web_search", A, "search the web (sends the query to duckduckgo.com)",
-                 {"query": S("search terms"), "max_results": I("how many", 1, 10)}, ["query"], web_search,
                  frozenset({Risk.SEND_OFF}), untrusted=True))
     reg.add(Tool("fetch_page", A, "read the text of a web page (contacts that website)",
                  {"url": S("http or https address"), "max_chars": I("limit", 500, 50000)}, ["url"], fetch_page,

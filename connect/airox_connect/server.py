@@ -108,6 +108,11 @@ class Hub:
             c.ws.close(1001)
 
 
+def strong(ev: dict) -> bool:
+    """A yes on the phone needs its screen lock."""
+    return bool(set(ev.get("risks", [])) & {"delete", "root", "install", "exec"})
+
+
 def make_sink():
     """AIRA's action log in the encrypted vault, else a private JSON-lines file. Returns (sink, path)."""
     try:
@@ -150,6 +155,7 @@ class Service:
         self.start_desktop = start_desktop
         self.aira = AiraLink(self._aira_event, aira_token)
         self.aira_busy = False
+        self.work = ""                                 # what AIRA does in the background: Claude Code, a build
         self.lan: ThreadingHTTPServer | None = None
         self.udp: socket.socket | None = None
         self.app_share: ThreadingHTTPServer | None = None
@@ -190,7 +196,7 @@ class Service:
         if not self.hub.online(dev["id"]):
             return False                                     # nobody to ask: denied
         return self.confirms.ask({**ev, "device": dev["id"],
-                                  "strong": bool(set(ev.get("risks", [])) & {"delete", "root", "install", "exec"})})
+                                  "strong": strong(ev)})
 
     def _confirm(self, agent: str, tool: str, args: dict, risks) -> bool:
         return self._ask({"source": "connect", "tool": tool, "args": args, "risks": sorted(r.value for r in risks),
@@ -213,6 +219,12 @@ class Service:
     # ------------------------------------------------------------------ events from AIRA and the desktop
     def _aira_event(self, ev: dict) -> None:
         e = ev.get("event")
+        if e == "confirm":
+            ev = {**ev, "strong": strong(ev)}
+        elif e == "work":
+            self.work = str(ev.get("text", ""))
+        elif e == "link" and not ev.get("up"):
+            self.work = ""
         if e in ("thinking", "listening"):
             self.aira_busy = True
         elif e == "idle":
@@ -357,7 +369,7 @@ class Service:
         apps = [{"name": g["name"], "icon": g["icon"], "cpu": g["cpu"], "memory": g["memory"], "key": g["key"],
                  "count": g["count"]} for g in procs.get("groups", []) if g["kind"] == "app"]
         perf = self.tm.performance()
-        return {"apps": apps, "aira": {"connected": self.aira.connected, "busy": self.aira_busy,
+        return {"apps": apps, "aira": {"connected": self.aira.connected, "busy": self.aira_busy, "work": self.work,
                                        "transcript": list(self.transcript)[-30:]},
                 "actions": [{k: e.get(k) for k in ("ts", "via", "agent", "tool", "allowed", "ok", "decision", "error")}
                             for e in list(self.recent)[-40:]],
@@ -532,10 +544,19 @@ def lan_handler(svc: Service):
                                             "aira": svc.aira.connected, "input": svc.desktop.input_state,
                                             "features": ["aira", "voice", "tasks", "files", "clipboard", "links",
                                                          "touchpad", "media", "screen", "second_screen", "power",
-                                                         "alerts"]})
+                                                         "alerts", "work", "lists", "skills", "documents",
+                                                         "sources"]})
                 if path == "/v1/status":
                     return self._send(200, {"summary": summary(svc.tm.performance()), "aira": svc.aira.connected,
-                                            "busy": svc.aira_busy, "input": svc.desktop.input_state})
+                                            "busy": svc.aira_busy, "work": svc.work, "input": svc.desktop.input_state})
+                if path == "/v1/aira/lists":
+                    try:
+                        return self._send(200, svc.aira.lists())
+                    except AiraError as exc:
+                        return self._send(503, {"error": str(exc)})
+                if path == "/v1/aira/skills":
+                    from aira.skills import as_dicts
+                    return self._send(200, {"skills": as_dicts()})
                 if path == "/v1/activity":
                     return self._send(200, svc.activity())
                 m = re.fullmatch(r"/v1/tasks/(processes|performance|services|startup|users)", path)
@@ -745,7 +766,7 @@ def lan_handler(svc: Service):
             svc.hub.add(c)
             try:
                 ws.send_text(json.dumps({"t": "hello", "pc": svc.pc_info(), "aira": svc.aira.connected,
-                                         "busy": svc.aira_busy, "input": svc.desktop.input_state, "time": now_us(),
+                                         "busy": svc.aira_busy, "work": svc.work, "input": svc.desktop.input_state, "time": now_us(),
                                          "transcript": list(svc.transcript)[-40:]}, default=str))
                 for ev in svc.confirms.events():
                     if ev.get("device") == dev["id"]:
@@ -777,6 +798,11 @@ def lan_handler(svc: Service):
                         svc.aira.command(text)
                     except AiraError as exc:
                         ws.send_text(json.dumps({"t": "aira", "event": "error", "text": str(exc)}))
+            elif t == "stop_work":
+                try:
+                    svc.aira.stop_work()
+                except AiraError as exc:
+                    ws.send_text(json.dumps({"t": "aira", "event": "error", "text": str(exc)}))
             elif t == "answer":
                 cid, yes = str(m.get("id", "")), bool(m.get("yes"))
                 if m.get("src") == "aira":

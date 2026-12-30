@@ -29,6 +29,18 @@ def _level(action: str, level: int | None) -> int:
     return level
 
 
+def _song(p: dict) -> tuple[str, str]:
+    return p["title"], p["artist"]
+
+
+def _player(ready, seconds: float = 3) -> dict:
+    """What the player says, once it is ready or the time is over: players take a moment."""
+    end = time.monotonic() + seconds
+    while not ready(now := levels.playing()) and time.monotonic() < end:
+        time.sleep(0.2)
+    return now
+
+
 def controls(action: str, level: int | None = None) -> dict:
     if action in POWER:
         return levels.power(POWER[action])
@@ -36,9 +48,15 @@ def controls(action: str, level: int | None = None) -> dict:
         before = levels.playing()
         if not before["player"]:
             raise ToolError("no music or video player is open that I can control")
-        if before["status"] != MUSIC[action]:                 # already so: nothing to press
-            levels.media("play_pause" if MUSIC[action] else action)
-        return {"before": before, "after": levels.playing()}
+        if action == "pause" and before["status"] != "Playing":
+            return {"before": before, "after": before}         # nothing plays: pressing could start it
+        if before["status"] != MUSIC[action]:                  # already so: nothing to press
+            levels.media(action)
+        after = _player(lambda p: p["status"] == MUSIC[action] if MUSIC[action] else _song(p) != _song(before))
+        if not MUSIC[action] and _song(after) != _song(before) and after["status"] != "Playing":
+            levels.media("play")                               # a player that had stopped goes to the next song without playing it
+            after = _player(lambda p: p["status"] == "Playing")
+        return {"before": before, "after": after}
     if action == "what_is_playing":
         return levels.playing()
     what = "brightness" if "brightness" in action else "volume"
@@ -76,11 +94,15 @@ def _controls_readback(a: dict, r) -> tuple[bool, str]:
     if act in MUSIC:
         now, before = levels.playing(), r["before"]
         song = f"{now['title']}{' by ' + now['artist'] if now['artist'] else ''}" or "it"
+        if act == "pause" and now["status"] not in ("Playing", "Paused"):
+            return True, "nothing is playing"
         if MUSIC[act]:
             ok = now["status"] == MUSIC[act]
             return ok, f"{song} is {'playing' if act == 'play' else 'paused'}" if ok else f"{now['player'] or 'the player'} did not {act}"
-        ok = (now["title"], now["artist"]) != (before["title"], before["artist"])
-        return ok, f"{song} is playing" if ok else "the player is still at the same song"
+        if _song(now) == _song(before):
+            return False, "the player is still at the same song"
+        ok = now["status"] == "Playing"
+        return ok, f"{song} is playing" if ok else f"the player went to {song}, but it isn't playing"
     if act in ("mute", "unmute"):
         now = levels.volume()
         return now["muted"] == (act == "mute"), f"the sound is {'muted' if now['muted'] else 'on'}, at {now['volume']}%"

@@ -169,9 +169,10 @@ def part_info(orch) -> None:
         c.tick()
     for h in c.history[-3:]:
         print(f"controller: {h['metrics']} healthy={h['healthy']} ({h['why']}) slots {h['slots']}")
+    from aira import online
     from aira.tools import research
     for name, fn in (("arxiv_search", lambda: research.arxiv_search("block sparse attention", 2)),
-                     ("web_search", lambda: research.web_search("block sparse attention long documents", 2)),
+                     ("duckduckgo", lambda: online.ask("duckduckgo", 30, query="block sparse attention long documents")),
                      ("fetch_page", lambda: research.fetch_page("https://example.org/"))):
         try:
             r = fn()

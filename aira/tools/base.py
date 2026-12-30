@@ -19,7 +19,8 @@ MAX_TOOLS_PER_AGENT = 8
 # agent gets a 9th, `phone` (AIROX Connect). Phase 10 (AIRA for Windows' skills) adds one combined tool per
 # subject: Desktop `window` and `in_app`; System `controls`, `programs` and `software`.
 # Then `document` (Desktop), and `ideas` and `schedule` (Assistant).
-TOOL_CAP = {"desktop": 12, "system": 13, "assistant": 11}
+# Research: `look_up` (in place of the bare web search) and `research_report`.
+TOOL_CAP = {"desktop": 12, "system": 13, "assistant": 11, "research": 9}
 
 
 def tool_cap(agent: str) -> int:
@@ -93,6 +94,8 @@ class Tool:
     own_words: str = ""
     # the answer worded by code from the result, for calls read by code: (data, command) -> text, or None
     say: Callable[[Any, str], str | None] | None = None
+    # `say` is the whole answer: the model adds nothing after this tool (its sentences were already checked, one by one)
+    final: bool = False
     # the same call with its names as they really are, so two ways to say one thing count as agreement
     settle: Callable[[dict], dict] | None = None
     # another call that has to come first, or None: (tool, arguments)
@@ -137,6 +140,8 @@ class Registry:
     agents: tuple[str, ...] = AGENTS
     # what the tools share about the conversation (aira.talk.Talk); None in registries without a model
     talk: Any = None
+    # Claude Code, the coding apps and builds (aira.coding.Coding)
+    code: Any = None
 
     def add(self, tool: Tool) -> Tool:
         if tool.name in self.tools:

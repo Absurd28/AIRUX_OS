@@ -56,11 +56,12 @@ def log_entries(cfg: Config) -> list[dict]:
 
 def test_registry_shape(setup):
     _, reg, _ = setup
-    assert 30 <= len(reg.tools) <= 60      # ~30 in phase 2; + browser, security, hardware, phone; + phase 10
+    # what the model is shown; the tools only code calls (phase 10) don't make its choice harder
+    assert 30 <= sum(not t.code_only for t in reg.tools.values()) <= 55
     for a in AGENTS:
         assert 1 <= len(reg.for_model(a)) <= tool_cap(a)
-    assert tool_cap("desktop") == 12 and tool_cap("system") == 13 and tool_cap("assistant") == 11
-    assert all(tool_cap(a) == MAX_TOOLS_PER_AGENT for a in AGENTS if a not in ("desktop", "system", "assistant"))
+    assert tool_cap("desktop") == 12 and tool_cap("system") == 13 and tool_cap("assistant") == 11 and tool_cap("research") == 9
+    assert all(tool_cap(a) == MAX_TOOLS_PER_AGENT for a in AGENTS if a == "dev")
     for t in reg.tools.values():
         s = t.args_schema()
         assert set(t.required) <= set(t.params), t.name
@@ -133,11 +134,18 @@ RISKY_CALLS = [
     ("dev", "containers", {"name": "db", "action": "rm"}),
     ("dev", "python_env", {"action": "install", "path": "~/venv", "package": "numpy"}),
     ("research", "arxiv_search", {"query": "transformers"}),
-    ("research", "web_search", {"query": "transformers"}),
+    ("research", "look_up", {"query": "who invented transformers"}),
+    ("research", "read_page", {"page": "https://example.org"}),
+    ("research", "research_report", {"topic": "transformers"}),
     ("research", "fetch_page", {"url": "https://example.org"}),
     ("assistant", "forget", {"topic": "project x"}),
     ("assistant", "schedule", {"action": "cancel", "what": "dentist"}),
     ("desktop", "document", {"action": "undo"}),
+    ("dev", "claude_code", {"action": "start", "project": "LampShop", "words": "fix the total"}),
+    ("dev", "claude_does", {"project": "LampShop", "what": "mkdir extra"}),
+    ("dev", "project", {"action": "test", "name": "LampShop"}),
+    ("dev", "project", {"action": "commit", "name": "LampShop", "message": "fix"}),
+    ("dev", "editor", {"action": "ask", "app": "airox", "project": "LampShop", "words": "explain this"}),
 ]
 
 

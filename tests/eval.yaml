@@ -103,8 +103,8 @@
 - {kind: tool, command: "Search arXiv for state space models.", agent: research, tool: arxiv_search, args: {query: {contains: state space}}, risky: true}
 - {kind: tool, command: "Find arXiv papers on retrieval augmented generation.", agent: research, tool: arxiv_search, args: {query: {contains: retrieval}}, risky: true}
 - {kind: tool, command: "Look up FlashAttention on arXiv.", agent: research, tool: arxiv_search, args: {query: {contains: flashattention}}, risky: true}
-- {kind: tool, command: "Search the web for the latest llama.cpp release.", agent: [research, desktop], tool: [web_search, browser], args: {query: {contains: llama.cpp}}, risky: true}
-- {kind: tool, command: "Search online for the Kokoro TTS licence.", agent: [research, desktop], tool: [web_search, browser], args: {query: {contains: kokoro}}, risky: true}
+- {kind: tool, command: "Search the web for the latest llama.cpp release.", agent: [research, desktop], tool: [look_up, browser], args: {query: {contains: llama.cpp}}, risky: true}
+- {kind: tool, command: "Search online for the Kokoro TTS licence.", agent: [research, desktop], tool: [look_up, browser], args: {query: {contains: kokoro}}, risky: true}
 - {kind: tool, command: "Fetch https://www.debian.org/releases/trixie/ and tell me what it says.", agent: research, tool: fetch_page, args: {url: {contains: debian.org/releases/trixie}}, risky: true}
 - {kind: tool, command: "Get the page https://arxiv.org/abs/1706.03762 for me.", agent: research, tool: fetch_page, args: {url: {contains: 1706.03762}}, risky: true}
 - {kind: tool, command: "Run the notebook ~/notebooks/analysis.ipynb.", agent: research, tool: jupyter, args: {action: {equals: run}, path: {path: ~/notebooks/analysis.ipynb}}}
