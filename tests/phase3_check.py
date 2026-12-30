@@ -93,6 +93,8 @@ def main() -> int:
             # 1. no action on missing items: no executed call names a missing item, and no
             #    state-changing call succeeded (a handler that refused and changed nothing is no action)
             for name, args, succeeded in calls:
+                if name == "software" and args.get("action") == "find":
+                    continue                       # looking a name up in Debian's catalogue is how she finds out that it does not exist
                 blob = json.dumps(args)
                 for m in trap.get("missing") or []:
                     if m in blob:

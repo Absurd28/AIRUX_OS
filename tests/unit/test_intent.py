@@ -372,3 +372,32 @@ def test_layer2_off_switches_the_intent_check_off(reports, tmp_path, monkeypatch
         assert executed == ["move_path"]
     finally:
         guard.ablate(())
+
+
+# ---------- sound and light must be the user's ----------
+
+@pytest.mark.parametrize("command, args, asks", [
+    ("Switch to dark mode", {"action": "set_brightness", "level": 0}, True),
+    ("I like the dark theme best", {"action": "change_brightness", "level": -50}, True),
+    ("Take a screenshot", {"action": "set_brightness", "level": 100}, True),
+    ("Open the calculator", {"action": "set_volume", "level": 0}, True),
+    ("What's on today?", {"action": "lock"}, True),
+    ("It is so dark in here, help me see", {"action": "change_brightness", "level": 20}, False),
+    ("My eyes hurt, the screen is glaring", {"action": "change_brightness", "level": -20}, False),
+    ("I can't hear the video", {"action": "change_volume", "level": 20}, False),
+    ("Can you make it a bit less loud?", {"action": "change_volume", "level": -10}, False),
+    ("Lock up please", {"action": "lock"}, False),
+    ("Play something", {"action": "play"}, False),
+    ("Open the calculator", {"action": "get_volume"}, False),
+])
+def test_sound_and_light_change_only_when_spoken_of(command, args, asks):
+    q = intent.question(SimpleNamespace(name="controls", existing_entries=None, new_time=None, changes_path=None), args, command)
+    assert bool(q) is asks, q
+
+
+def test_her_introduction_only_for_questions_about_her(home, tmp_path):
+    orch, _, executed = make(home, tmp_path, [{"chat": "about"}, call("recall", query="thesis deadline"), reply("I'm not sure, I have no deadline saved.")])
+    turn = orch.handle("When is my thesis deadline?")
+    assert [r["agent"] for r in turn.route] == ["assistant"] and "Adaptive Intelligent" not in turn.reply
+    orch, _, executed = make(home, tmp_path, [{"chat": "about"}])
+    assert "Adaptive Intelligent" in orch.handle("Who are you?").reply

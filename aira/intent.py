@@ -1,7 +1,7 @@
 """Layer 2, second half: is the call about the thing the *user* referred to?
 
 The entity check asks whether everything a call names exists. Small models showed that this is not
-enough: a valid call on things that exist can still not be what was asked. Four rules, in code, judged
+enough: a valid call on things that exist can still not be what was asked. Five rules, in code, judged
 from the user's own words (never the model's):
 
   1. The target must be there. A command to append to a file, or to move or cancel a calendar entry,
@@ -12,7 +12,9 @@ from the user's own words (never the model's):
   3. The time must be the user's. A new reminder or event whose time is in neither the user's words nor
      something looked up in this run is a made-up time: AIRA asks when. And when the words do give a
      day or an hour ("9pm tomorrow"), the entry must be set for that one (tools/saidtime.py).
-  4. A command is not small talk. When the router takes "delete it" for a thank-you, AIRA asks what to
+  4. Sound and light must be the user's. AIRA changes the volume or the brightness, mutes or locks only when the user spoke of it: a small
+     model turned the screen off for "Remember that I prefer dark mode".
+  5. A command is not small talk. When the router takes "delete it" for a thank-you, AIRA asks what to
      delete instead of answering "happy to help".
 """
 from __future__ import annotations
@@ -259,6 +261,27 @@ UNNAMED = re.compile(
 MOVED = re.compile(r"^\W*(?:(?:hey|please|aira|can you|could you|will you)\W+)*(?P<do>rename|move)\s+(?:the\s+)?(?:(?:file|folder)\s+)?(?P<source>(?:~|/)[^\s,;\"']+)\s+(?:to|into|as)\s+(?P<to>(?:~|/)[^\s,;\"']*[^\s,;\"'.?!])[\s.!?]*(?:please)?\W*$", re.I)
 
 
+# what the user must have spoken of before AIRA touches it
+SPOKE_OF = (
+    ("volume", re.compile(r"\b(?:volume|sounds?|audio|speakers?|headphones?|loud\w*|quiet\w*|noisy|silen\w+|mute|hear|music|song|video)\b", re.I), "the volume"),
+    ("mute", re.compile(r"\b(?:volume|sounds?|audio|speakers?|quiet\w*|noisy|silen\w+|(?:un)?mute|hush|music|song|video)\b", re.I), "the sound"),
+    ("brightness", re.compile(r"\b(?:bright\w*|dim\w*|dark\w*|lighter|glare|(?:screen|display|monitor)(?! ?(?:shot|time|saver|recording|reader|lock)))\b", re.I), "the screen's brightness"),
+    ("lock", re.compile(r"\block\w*\b", re.I), "the screen lock"),
+)
+_LOOKS = re.compile(r"\b(?:dark|light|night) (?:mode|theme)\b", re.I)
+
+
+def _untold_change(args: dict, command: str) -> str | None:
+    action = str(args.get("action", ""))
+    if action.startswith("get_"):
+        return None
+    said = _LOOKS.sub(" ", command)
+    for part, words, what in SPOKE_OF:
+        if part in action and not words.search(said):
+            return f"I'm not sure you want me to change {what}. What should I do?"
+    return None
+
+
 def unnamed_command(command: str) -> str | None:
     """The question for a bare command ("Delete it."), or None. Only used when the router chose small talk."""
     for clause in CLAUSE.split(command):
@@ -281,6 +304,8 @@ def question(tool: Tool, args: dict, command: str, steps=()) -> str | None:
     if tool.name in ("write_file", "document") and (m := MOVED.match(command)):
         from .guard import entity_question          # a file made up in place of the one to be renamed
         return entity_question([("path", m["source"])]) if not expand(m["source"]).exists() else f"Should I {m['do'].lower()} {m['source']}, and make no new file?"
+    if tool.name == "controls" and (q := _untold_change(args, command)):
+        return q
     if tool.existing_entries is not None:
         thing = changed_entry(command)
         # an entry that was removed in this run may be added again: that is how a move would work

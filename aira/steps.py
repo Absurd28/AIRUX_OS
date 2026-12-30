@@ -268,6 +268,20 @@ CONVERT = re.compile(START + r"(?:convert|turn|change|save|export)\s+(?:the\s+(?
                      r"(?P<to>pdf|word|docx|excel|xlsx|text|txt)(?:\s+(?:file|document|doc|sheet))?" + END, re.I)
 
 
+ADD_LINE = re.compile(START + r"(?:add|append)\s+(?:the\s+(?:line|text|words?)\s+)?(?P<q>[\"“'‘])?(?P<text>.+?)(?(q)[\"”'’])\s+(?:to|at)\s+the\s+(?:end|bottom)\s+of\s+(?:the\s+file\s+)?"
+                      r"(?P<path>(?:~|/)[^\s,;\"']*[^\s,;\"'.?!])" + END, re.I)
+
+
+def _own_line(path: str) -> str:
+    """What has to come before an added line, so that it does not end up behind the file's last sentence."""
+    from pathlib import Path
+    try:
+        old = Path(path).expanduser().read_bytes()
+    except (OSError, RuntimeError):
+        return ""
+    return "\n" if old and not old.endswith(b"\n") else ""
+
+
 def files(command: str, now: dt.datetime) -> Read | None:
     def of(**args) -> Read:
         return Read((("desktop", "document", args),), why="read by code")
@@ -275,6 +289,8 @@ def files(command: str, now: dt.datetime) -> Read | None:
         return of(action="undo")
     if m := MOVED.match(command):
         return Read((("desktop", "move_path", {"source": m["source"], "destination": m["to"]}),), why="read by code")
+    if m := ADD_LINE.match(command):
+        return Read((("desktop", "write_file", {"path": m["path"], "content": _own_line(m["path"]) + m["text"].strip(), "append": True}),), why="read by code")
     if m := FOLDER.match(command):
         at = (m["at"] or "home").capitalize()
         return of(action="new_folder", path=f"~/{'' if at == 'Home' else at + '/'}{m['name'].strip()}")
@@ -363,9 +379,18 @@ BACKUP = re.compile(START + r"(?:back ?up|make (?:a |me a )?(?:locked )?(?:back 
 CODE = re.compile(ASK + r"(?:show|tell|give|what(?:'s| is))(?: me)? (?:my|the) (?:memory )?recovery code" + END, re.I)
 
 
+REMEMBER = re.compile(START + r"remember\s+that\s+(?P<fact>\S.{2,300}?)[\s.!]*$", re.I)
+FORGET = re.compile(START + r"forget\s+(?:what\s+(?:i|we)\s+(?:said|told you|talked)|(?:everything|anything|all)(?:\s+(?:you know|i (?:said|told you)))?)\s+about\s+(?P<topic>\S.{1,80}?)[\s.!]*$", re.I)
+_MORE = re.compile(r"\b(?:and|then|also)\s+(?:then\s+|please\s+)?(?:open|close|play|remind|show|tell|delete|set|turn|create|make|write|search|find|send|add|forget|remember)\b|\?\s*$", re.I)
+
+
 def notes(command: str, now: dt.datetime) -> Read | None:
     def of(tool: str, **args) -> Read:
         return Read((("assistant", tool, args),), why="read by code")
+    if (m := REMEMBER.match(command)) and not _MORE.search(command):
+        return of("remember", fact=m["fact"])
+    if (m := FORGET.match(command)) and not _MORE.search(command) and not re.fullmatch(r"(?:me|us|it|this|that|them|him|her)", m["topic"], re.I):
+        return of("forget", topic=m["topic"])
     if m := BACKUP.match(command):
         return of("backup_memory", to=(m["to"] or "").strip())
     if CODE.match(command):

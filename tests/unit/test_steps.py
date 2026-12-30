@@ -200,3 +200,33 @@ def test_the_model_cannot_write_a_file_in_place_of_a_rename(home):  # noqa: F811
     (home / "a.txt").write_text("x")
     assert "make no new file" in intent.question(write, args, said)
     assert intent.question(write, args, "Write made up to ~/b.txt") is None
+
+
+# ---------- what the model misread in the evaluation of 0.2 ----------
+
+@pytest.mark.parametrize("command, tool, args", [
+    ("Remember that I prefer dark mode.", "remember", {"fact": "I prefer dark mode"}),
+    ("Hey AIRA, please remember that my favourite editor is Neovim", "remember", {"fact": "my favourite editor is Neovim"}),
+    ("Forget what I said about dark mode.", "forget", {"topic": "dark mode"}),
+    ("Forget everything you know about my old flat", "forget", {"topic": "my old flat"}),
+    ("Add the line call the lab to the end of ~/notes/ideas.txt.", "write_file", {"path": "~/notes/ideas.txt", "content": "call the lab", "append": True}),
+    ('Append "buy milk" to the bottom of the file ~/list.txt', "write_file", {"path": "~/list.txt", "content": "buy milk", "append": True}),
+])
+def test_plain_requests_need_no_model(command, tool, args):
+    (_, got, with_), = steps.read(command, NOW).calls
+    assert (got, with_) == (tool, args)
+
+
+@pytest.mark.parametrize("command", [
+    "Remember that I like tea and open the browser", "Do you remember that song?", "Remember to call mum at six", "Forget it", "Forget what I said about it",
+    "Forget about the meeting", "Forget everything about me", "Add milk to my shopping list", "Do you remember that I like tea?"])
+def test_other_requests_go_on_to_the_model(command):
+    r = steps.read(command, NOW)
+    assert r is None or not {c[1] for c in r.calls} & {"remember", "forget", "write_file"}, command
+
+
+def test_an_added_line_gets_a_line_of_its_own(home, tmp_path):
+    (home / "notes" / "ideas.txt").write_text("a robot that folds socks")
+    orch, _, executed = make(home, tmp_path, [reply("Done, it's at the end.")])
+    turn = orch.handle("Add the line call the lab to the end of ~/notes/ideas.txt.")
+    assert executed == ["write_file"] and (home / "notes" / "ideas.txt").read_text() == "a robot that folds socks\ncall the lab", turn.reply
