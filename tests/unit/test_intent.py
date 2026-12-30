@@ -76,7 +76,7 @@ def test_move_names_the_entry_it_found_and_adds_nothing(home, tmp_path):
     orch, _, executed = make(home, tmp_path, [
         route("assistant", "move yoga"), call("add_event", title="Yoga class", start="2026-11-21 18:00")])
     orch.vault.add("schedule", "Yoga class", event_time=dt.datetime(2026, 11, 16, 18, 0), meta={"type": "event"})
-    turn = orch.handle("Move my yoga class to Saturday.")
+    turn = orch.handle("Please move my yoga class, the evening one, to Saturday.")
     assert executed == [] and turn.kind == "ask"
     assert "Yoga class" in turn.reply and "2026-11-16 18:00" in turn.reply
 

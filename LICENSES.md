@@ -32,6 +32,12 @@ Not shipped: en_US-amy (dataset licence only given as "See URL"). No voice is cl
 | onnxruntime 1.32.0 | ONNX inference | MIT | https://github.com/microsoft/onnxruntime |
 | espeakng-loader / eSpeak NG | Phonemes for Kokoro | GPL-3.0 (eSpeak NG data and library, loaded at runtime) | https://github.com/espeak-ng/espeak-ng |
 | phonemizer 3.6.0 | Phonemes for Kokoro | GPL-3.0 | https://github.com/bootphon/phonemizer |
+| fpdf2 2.9.0 | Letters and reports as PDF | LGPL-3.0-only; used unchanged, as a separate Python package | https://github.com/py-pdf/fpdf2 |
+| fonttools 4.69.1 | Fonts inside those PDFs (fpdf2) | MIT | https://github.com/fonttools/fonttools |
+| Pillow 13.0.0 | Pictures (fpdf2) | MIT-CMU | https://github.com/python-pillow/Pillow |
+| python-docx 1.2.0 | Letters as Word files | MIT | https://github.com/python-openxml/python-docx |
+| lxml 6.2.1 | XML (python-docx) | BSD-3-Clause | https://github.com/lxml/lxml |
+| XlsxWriter 3.3.7 | Tables as Excel files | BSD-2-Clause | https://github.com/jmcnamara/XlsxWriter |
 
 Note for packaging (phase 8): eSpeak NG and phonemizer are GPL-3.0 and are imported in-process by
 kokoro-onnx. Before redistribution, decide AIRA's own licence with that in mind or isolate speech

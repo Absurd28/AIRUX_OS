@@ -3,22 +3,31 @@ from __future__ import annotations
 
 from ..config import Config
 from ..memory.vault import Vault
-from . import assistant, control, desktop, dev, hardware, phone, programs, research, security, software, system
 from .base import Registry
 
 
 def build_registry(config: Config, vault: Vault, key_source: str = "", llm=None, pool=None,
-                   browser=None) -> Registry:
-    reg = Registry()
+                   browser=None, name: str = "") -> Registry:
+    # imported here, so that a module next to this package may use one of its helpers without loading every tool
+    from ..talk import Talk
+    from ..writer import Writer
+    from . import (assistant, backup, control, desktop, dev, document, hardware, ideas, phone, programs, research, security, software, system,
+                   watching)
+    talk = Talk(vault, Writer(llm, name) if llm is not None else None)
+    reg = Registry(talk=talk)
     system.register(reg)
     security.register(reg)      # Phagos, the antivirus (System agent)
     hardware.register(reg)      # AIRUX Drivers (System agent)
     programs.register(reg)      # volume, music, power, running programs, startup apps (System agent)
     software.register(reg)      # finding, updating and removing packages (System agent)
-    desktop.register(reg, browser)
+    desktop.register(reg, browser, vault)
+    document.register(reg, talk, desktop.delete_path)      # letters, tables, conversions, edits, undo (Desktop agent)
     control.register(reg)       # windows, and reading, pressing and typing in them (Desktop agent)
     dev.register(reg, vault)
     research.register(reg, pool, llm)
-    assistant.register(reg, vault, key_source)
+    assistant.register(reg, vault, key_source, talk)
+    ideas.register(reg, talk)   # the ideas notebook, spelled names, the diary (Assistant agent)
+    backup.register(reg, vault)     # a locked copy of the memory (Assistant agent, read by code)
+    watching.register(reg, talk)    # downloads, programs and files to wait for (Assistant agent, read by code)
     phone.register(reg)         # the paired phone, through AIROX Connect (Assistant agent)
     return reg

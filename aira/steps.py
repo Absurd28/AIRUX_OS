@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Callable
 
+from . import names, when
 from .tools.saidtime import _days
 
 # what people say before the request itself
@@ -42,15 +43,9 @@ ASKS_DATE = re.compile(ASK + r"(?:what(?:'s| is|s)? (?:the date|today'?s date|th
 ASKS_DAY = re.compile(ASK + r"(?:what|which) (?:day|date|day of the week) (?:is|will)(?: it)?(?: be)?(?: on)? (?P<day>.+?)" + END, re.I)
 
 
-def clock_words(t: dt.time) -> str:
-    if (t.hour, t.minute) in ((0, 0), (12, 0)):
-        return "midnight" if t.hour == 0 else "noon"
-    return f"{t.hour % 12 or 12}{f':{t.minute:02}' if t.minute else ''} {'am' if t.hour < 12 else 'pm'}"
-
-
 def clock(command: str, now: dt.datetime) -> Read | None:
     if ASKS_TIME.match(command):
-        return Read(reply=f"It's {clock_words(now.time())}", why="the clock is read by code")
+        return Read(reply=f"It's {when.clock_words(now.time())}", why="the clock is read by code")
     if ASKS_DATE.match(command):
         return Read(reply=f"It's {now:%A}, {now.day} {now:%B} {now.year}", why="the calendar is read by code")
     if not (m := ASKS_DAY.match(command)):
@@ -262,9 +257,149 @@ def software(command: str, now: dt.datetime) -> Read | None:
     return None
 
 
+# ---------------- files: undo, a new folder, another kind of file ----------------
+
+UNDO = re.compile(START + r"(?:undo(?:\s+(?:that|it|this|(?:the|my|your) last (?:change|edit|one)))?|take (?:that|it|(?:the|your) last change) back|take back (?:that|(?:the|your) last change))" + END, re.I)
+FOLDER = re.compile(START + r"(?:create|make|add)(?:\s+me)?\s+(?:a\s+)?(?:new\s+)?folder\s+(?:called|named)\s+(?P<q>[\"“'‘])?(?P<name>[\w][\w .()&+-]{0,60}?)(?(q)[\"”'’])"
+                    r"(?:\s+(?:on|in|inside)\s+(?:the\s+|my\s+)?(?P<at>desktop|documents|downloads|pictures|music|videos|home)(?:\s+folder)?)?" + END, re.I)
+_KIND = {"pdf": "pdf", "word": "docx", "docx": "docx", "excel": "xlsx", "xlsx": "xlsx", "text": "txt", "txt": "txt"}
+CONVERT = re.compile(START + r"(?:convert|turn|change|save|export)\s+(?:the\s+(?:file\s+)?|my\s+)?(?P<path>(?:~|/)?[\w][\w./~ -]*?\.(?:txt|md|docx|pdf|csv))\s+(?:to|into|as)\s+(?:an?\s+)?"
+                     r"(?P<to>pdf|word|docx|excel|xlsx|text|txt)(?:\s+(?:file|document|doc|sheet))?" + END, re.I)
+
+
+def files(command: str, now: dt.datetime) -> Read | None:
+    def of(**args) -> Read:
+        return Read((("desktop", "document", args),), why="read by code")
+    if UNDO.match(command):
+        return of(action="undo")
+    if m := FOLDER.match(command):
+        at = (m["at"] or "home").capitalize()
+        return of(action="new_folder", path=f"~/{'' if at == 'Home' else at + '/'}{m['name'].strip()}")
+    if (m := CONVERT.match(command)) and ("/" in m["path"] or " " not in m["path"].strip()):
+        path = m["path"].strip()
+        return of(action="convert", path=path if "/" in path else _somewhere(path), to=_KIND[m["to"].lower()])
+    return None
+
+
+def _somewhere(name: str) -> str:
+    """A bare file name: where it is, if just one of the usual folders has it."""
+    from pathlib import Path
+    there = [d for d in ("Documents", "Desktop", "Downloads", ".") if (Path.home() / d / name).is_file()]
+    return f"~/{there[0]}/{name}".replace("/./", "/") if len(there) == 1 else f"~/{name}"
+
+
+# ---------------- the schedule ----------------
+
+_ENTRY = r"(?:reminders?|alarms?|events?|appointments?|meetings?|calls?|classe?s?)"
+CANCEL = re.compile(START + rf"(?:cancel|delete|remove|clear)\s+(?P<what>(?:all\s+(?:of\s+)?)?(?:the|my|that|both)\s+(?:[\w'.:-]+\s+){{0,6}}?{_ENTRY}(?:\s+(?:about|for|to|at|on|with)\s+[^,;]{{2,50}}?)?)" + END, re.I)
+MOVE = re.compile(START + r"(?:(?:actually|sorry|no|wait|instead)\W+)*(?:make|change|move|shift|push|reschedule|postpone)\s+"
+                  r"(?:(?P<it>it|that|this)|(?:the|my)\s+(?P<what>\w[\w'. ]{1,40}?)(?:'s time)?)\s+(?:back\s+)?(?:to|for|at|until|till)\s+(?P<when>.*\w.*?)(?:\s+instead)?" + END, re.I)
+MAKE_IT = re.compile(START + r"(?:(?:actually|sorry|no|wait|instead)\W+)*make (?:it|that)\s+(?P<when>.*\w.*?)(?:\s+instead)?" + END, re.I)
+BEFORE = re.compile(START + r"(?:remind|tell|alert) me(?:\s+(?:about|of)\s+(?P<a>.{2,40}?))?\s+"
+                    r"(?P<n>the|an?|one|two|three|five|ten|fifteen|twenty|thirty|\d{1,3}|half an)\s+(?P<unit>minute|min|hour|day|night|week)s?\s+(?:before|earlier|ahead)(?:\s+(?P<b>.{2,40}?))?" + END, re.I)
+_COUNT = {"the": 1, "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "five": 5, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "half an": .5}
+_MINUTES = {"minute": 1, "min": 1, "hour": 60, "day": 1440, "night": 1440, "week": 10080}
+REMIND = re.compile(START + r"(?:remind me|set (?:me )?(?:a|an) (?:reminder|alarm)|wake me(?: up)?)\b", re.I)
+_DAY_SAID = (r"(?:(?:for |on )?(?:today|tonight|tomorrow|(?:the )?day after tomorrow|(?:this |next |the )?week(?:end)?|next (?:few|7|seven) days|(?:this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+             r"|(?:the )?\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:january|february|march|april|may|june|july|august|september|october|november|december)"
+             r"|(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}(?:st|nd|rd|th)?))")
+AGENDA = re.compile(ASK + rf"(?:(?:what(?:'s| is|s)?|show(?: me)?|read(?: me)?|tell me|check)\s+(?:is\s+)?(?:(?:on|in)\s+)?(?:my|the)\s+(?:schedule|calendar|agenda|day|plan)(?:\s+(?:look(?:s|ing)? like))?"
+                    rf"|(?:what|do i|have i)(?: do i)? (?:have|got)(?: anything| something)?(?: planned| scheduled| going on)?(?: (?:on|in) my (?:schedule|calendar))?|what am i doing)\s*(?P<day>{_DAY_SAID})?" + END, re.I)
+BRIEFING = re.compile(START + r"(?:brief me|give me (?:my|the|a) (?:daily |morning )?briefing|(?:what's|what is) my (?:daily |morning )?briefing)(?: for today)?" + END, re.I)
+
+
+def planned(command: str, now: dt.datetime) -> Read | None:
+    def of(tool: str, **args) -> Read:
+        return Read((("assistant", tool, args),), why="read by code")
+    if BRIEFING.match(command):
+        return of("agenda", day="today")
+    if (m := AGENDA.match(command)) and (m["day"] or re.search(r"\b(?:schedule|calendar|agenda|day)\b", command, re.I)):
+        return of("agenda", day=re.sub(r"^(?:for|on)\s+", "", (m["day"] or "today").strip()))
+    if m := BEFORE.match(command):
+        named = re.sub(r"\b(?:it|that|this|the|my|them)\b", " ", f"{m['a'] or ''} {m['b'] or ''}").strip()
+        minutes = max(1, round((_COUNT.get(m["n"].lower()) or float(m["n"])) * _MINUTES[m["unit"].lower()]))
+        return of("remind_before", what=named, minutes=minutes, **({"evening": True} if m["unit"].lower() == "night" else {}))
+    if (m := CANCEL.match(command)) and not re.search(r"\band\b", command, re.I):
+        return of("schedule", action="cancel", what=re.sub(r"^(?:the|my|that)\s+", "", m["what"], flags=re.I))
+    for m in filter(None, (MOVE.match(command), MAKE_IT.match(command))):
+        said = when.plain(m["when"])
+        try:
+            clear = when.CLOCK.search(re.sub(r"^(\d{1,2})(?=\W*$| in the| at night)", r"at \1", said)) or when.days_in(said, now) or when._spans(said)
+        except when.Unclear:
+            clear = True
+        if clear and not re.search(r"%|percent|volume|bright|folder|file|document|\bpm to\b", command, re.I):
+            return of("schedule", action="move", what=(m.groupdict().get("what") or "").strip(), when=m["when"].strip())
+    # a repeating reminder: the model has no field for it, and the words say it plainly
+    if REMIND.match(command) and when.REPEAT.search(when.plain(command)):
+        try:
+            w = when.parse(command, now)
+        except when.Unclear as exc:
+            return Read(reply=str(exc), kind="ask", why="the time is unclear")
+        about = when.subject(command)
+        if w.repeat and re.search(r"[^\W\d]{2}", about):
+            return of("add_reminder", text=about, when=when.spoken(w, now))
+    return None
+
+
+# ---------------- ideas, names, the diary, and things to watch ----------------
+
+SAVE_IDEA = re.compile(START + r"(?:(?:save|note|write down|keep)(?: down)? (?:this|that|my|the|a|an)(?: new)? idea\b|i(?:'ve got| have|'ve had| had| got) (?:an?|this|another)(?: new)? idea(?:\s+(?:for|about|of)\b|\s*[:,-]))", re.I)
+LIST_IDEAS = re.compile(ASK + r"(?:(?:what are|show(?: me)?|list|read(?: me)?|tell me)(?: all)?(?: of)? my (?:saved )?ideas|what ideas (?:do i have|have i (?:saved|had|told you))|what(?:'s| is) in my ideas(?: notebook)?)" + END, re.I)
+READ_IDEA = re.compile(ASK + r"(?:(?:read|show|open|tell)(?: me)?(?: about)?|what(?:'s| is| was)) my (?:idea (?:about|for|of) (?:the |a |an )?(?P<a>\w[\w -]{1,40}?)|(?P<b>\w[\w-]*(?: \w[\w-]*){0,2}) idea)" + END, re.I)
+SPELLS = re.compile(r"\b(?:spell(?:ed|ing|s|t)?|it'?s|it is|name is|called|written)\b", re.I)
+DIARY = re.compile(ASK + r"what (?:did (?:we|i|you) (?:do|talk about|work on|discuss|ask(?: you)?(?: (?:for|about|to do))?)|have (?:we|i|you) done|were we (?:doing|working on))\s+(?P<day>today|yesterday|(?:on |last )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,3} days ago)" + END, re.I)
+_TELL = START + r"(?:tell|let|alert|notify|ping) me(?: know)? (?:when|once|as soon as|if)\s+"
+WATCH_DOWNLOAD = re.compile(_TELL + r"(?:(?:the|my|this|that)\s+)?(?:(?P<name>\w[\w.-]*)\s+)?download(?:s|ing)?\s*(?:is|are|has|have)?\s*(?:finish(?:es|ed)?|done|completes?|completed?|over|ready)" + END, re.I)
+WATCH_PROGRAM = re.compile(_TELL + r"(?:the\s+)?(?P<name>[\w][\w .+-]{0,30}?)(?: app| program)?\s+(?:closes|quits|exits|is closed|has closed|ends)" + END, re.I)
+WATCH_FILE = re.compile(_TELL + r"(?:the file\s+|a file (?:called|named)\s+)?(?P<name>[\w][\w-]*(?:\.[\w-]+)+)\s+(?:appears|shows up|arrives|is there|is ready|exists|turns up)(?:\s+(?:on|in)\s+(?:my |the )?(?:desktop|documents|downloads)(?: folder)?)?" + END, re.I)
+WATCHING = re.compile(ASK + r"what are you (?:watching|waiting for|keeping an eye on)" + END, re.I)
+STOP_WATCH = re.compile(START + r"stop watching(?:\s+(?:for\s+)?(?:the\s+|my\s+)?(?P<name>\w[\w .-]{0,40}?))?" + END, re.I)
+
+
+BACKUP = re.compile(START + r"(?:back ?up|make (?:a |me a )?(?:locked )?(?:back ?up|copy) of|save a copy of) (?:your|my|aira's) memory(?:\s+(?:to|on|onto|in|into)\s+(?:my\s+|the\s+|a\s+)?(?P<to>\S.{1,60}?)(?:\s+folder)?)?" + END, re.I)
+CODE = re.compile(ASK + r"(?:show|tell|give|what(?:'s| is))(?: me)? (?:my|the) (?:memory )?recovery code" + END, re.I)
+
+
+def notes(command: str, now: dt.datetime) -> Read | None:
+    def of(tool: str, **args) -> Read:
+        return Read((("assistant", tool, args),), why="read by code")
+    if m := BACKUP.match(command):
+        return of("backup_memory", to=(m["to"] or "").strip())
+    if CODE.match(command):
+        return of("recovery_code")
+    if SAVE_IDEA.match(command):
+        return of("ideas", action="save", about="")
+    if LIST_IDEAS.match(command):
+        return of("ideas", action="find", about="")
+    if m := READ_IDEA.match(command):
+        return of("ideas", action="find", about=(m["a"] or m["b"]).strip())
+    if m := DIARY.match(command):
+        return of("diary", day=m["day"])
+    if (letters := names.spelled(command)) and SPELLS.search(command) and len(command.split()) <= 24:
+        m = re.search(r"\b(?:not|instead of|rather than)\s+([A-Za-z][\w'-]{2,30})\b", names.LETTERS.sub(" ", command))
+        return of("fix_spelling", right=letters[-1], wrong=m[1] if m else "")
+    return None
+
+
+def waits(command: str, now: dt.datetime) -> Read | None:
+    def of(**args) -> Read:
+        return Read((("assistant", "watch", args),), why="read by code")
+    if m := WATCH_DOWNLOAD.match(command):
+        return of(until="download_finishes", name="" if (m["name"] or "").lower() in ("", "file", "current", "running") else m["name"])
+    if m := WATCH_FILE.match(command):
+        return of(until="file_appears", name=m["name"])
+    if (m := WATCH_PROGRAM.match(command)) and not re.search(r"\b(?:it|job|build|training|run|service|container|process|test|tests|meeting|day|market|shop|store|sale)\b", m["name"], re.I):
+        return of(until="program_closes", name=m["name"])
+    if WATCHING.match(command):
+        return of(until="list")
+    if m := STOP_WATCH.match(command):
+        return of(until="stop", name="" if (m["name"] or "").lower() in ("", "it", "that", "everything", "all") else m["name"])
+    return None
+
+
 # ---------------- all readers, in order ----------------
 
-READERS: list[Reader] = [clock, sums, levels, player, power, windows, programs, software]
+READERS: list[Reader] = [clock, sums, levels, player, power, windows, programs, software, files, planned, notes, waits]
 
 
 def read(command: str, now: dt.datetime) -> Read | None:

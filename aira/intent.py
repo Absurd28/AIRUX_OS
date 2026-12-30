@@ -73,8 +73,8 @@ def _entry_question(tool: Tool, thing: str) -> str:
     words = name_words(thing)
     found = tool.existing_entries(words) if words else []
     if found:
-        return (f"I found {'; '.join(found[:3])}. I can't change an entry yet, and adding a new one would "
-                "leave the old one there. What should I do instead?")
+        return (f"I found {'; '.join(found[:3])}. Adding a new one would leave the old one there. "
+                "Should I cancel it, or move it, and to when?")
     if words:
         return f'I couldn\'t find "{thing}" in your calendar or reminders. Which one do you mean?'
     return "I'm not sure which calendar entry or reminder you mean. Which one is it?"

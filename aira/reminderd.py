@@ -2,7 +2,9 @@
 
 Every 30 seconds:
   - due reminders: desktop notification + spoken by AIRA; if the screen is locked, repeated at unlock
+  - repeating reminders move on to their next time; an event is announced 15 minutes before it starts
   - watched jobs (pid or systemd unit) that finished or failed: notification + speech
+Every 5 seconds: downloads, programs and files the user asked to hear about (aira/watch.py), told once the screen is unlocked.
   - once a day after 03:00: the vault's nightly maintenance
 --briefing prints and speaks the login briefing once and exits (aira-briefing.service).
 All activity is appended to <data>/reminderd.log as JSON lines.
@@ -20,11 +22,14 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from . import schedule, watch
 from .config import Config
 from .memory.vault import Vault, iso
-from .persona import Persona
+from .persona import Persona, to_you
+from .when import clock_words, following
 
 INTERVAL_S = 30
+LOOK_S = 5
 MAINTENANCE_HOUR = 3
 
 
@@ -94,10 +99,29 @@ class Daemon:
         for it in self.vault.due_reminders(now):
             res = self._announce("AIRA reminder", it.text, p.reminder(it.text))
             meta = {**it.meta, "fired": iso(now), "fired_locked": locked, **({"repeat_at_unlock": True} if locked else {})}
-            self.vault.update(it.id, meta=meta)
+            if it.meta.get("repeat"):      # it stays open, at its next time
+                meta.pop("fired")
+                self.vault.update(it.id, meta=meta, event_time=following(schedule.at(it), it.meta["repeat"], now))
+            else:
+                self.vault.update(it.id, meta=meta)
             ev = {"event": "reminder", "id": it.id, "text": it.text, "due": it.event_time, "locked": locked, **res}
             self.log(**ev)
             events.append(ev)
+        # an event is announced a little before it starts
+        for it in self.vault.by_kind("schedule", "AND event_time > ? AND event_time <= ?", (iso(now), iso(now + schedule.EARLY)), "event_time"):
+            created = dt.datetime.fromisoformat(it.created)
+            if it.meta.get("type") != "event" or it.meta.get("all_day") or it.meta.get("told_early") == it.event_time \
+                    or schedule.at(it) - schedule.EARLY <= created:      # noted just now: the user knows
+                continue
+            at = f"{it.text}, at {clock_words(schedule.at(it).time())}"
+            res = self._announce("AIRA: coming up", at, p.reminder(to_you(at)))
+            self.vault.update(it.id, meta={**it.meta, "told_early": it.event_time, **({"repeat_at_unlock": True} if locked else {})})
+            ev = {"event": "event_soon", "id": it.id, "text": it.text, "start": it.event_time, "locked": locked, **res}
+            self.log(**ev)
+            events.append(ev)
+        for it in self.vault.by_kind("schedule", "AND event_time <= ?", (iso(now),)):
+            if it.meta.get("type") == "event" and it.meta.get("repeat"):       # a weekly class moves on to the next one
+                self.vault.update(it.id, event_time=following(schedule.at(it), it.meta["repeat"], now))
         # repeat at unlock
         if self.was_locked and not locked:
             for it in self.vault.by_kind("schedule"):
@@ -132,9 +156,21 @@ class Daemon:
         return events
 
 
+    def look(self) -> list[dict]:
+        """Downloads, programs and files. While the screen is locked it waits: the names are the user's."""
+        if not watch.waiting(self.vault) or self.locked():
+            return []
+        events = []
+        for j, line in watch.look(self.vault):
+            ev = {"event": "watch", "id": j["id"], "kind": j["kind"], "text": line, **self._announce("AIRA", line, line)}
+            self.log(**ev)
+            events.append(ev)
+        return events
+
+
 def briefing(vault: Vault, now: dt.datetime, persona: Persona | None = None) -> dict:
     """Today's events, due reminders, watched jobs that finished or failed since the last briefing."""
-    today = [it for it in vault.day_schedule(now.date()) if it.meta.get("type") == "event"]
+    today = [it for it in schedule.on(vault, now.date()) if it.meta.get("type") == "event"]
     due = [it for it in vault.open_reminders(now)
            if it.event_time and dt.datetime.fromisoformat(it.event_time).date() <= now.date()]
     since = vault.setting("last_briefing", "1970-01-01T00:00:00")
@@ -145,7 +181,7 @@ def briefing(vault: Vault, now: dt.datetime, persona: Persona | None = None) -> 
     lines.append(persona.briefing_open(now.hour))
     if today:
         lines.append(f"Today you have {len(today)} event{'s' if len(today) != 1 else ''}: " + "; ".join(
-            f"{it.text} at {it.event_time[11:16]}" for it in today) + ".")
+            it.text if it.meta.get("all_day") else f"{it.text} at {it.event_time[11:16]}" for it in today) + ".")
     else:
         lines.append("Nothing on the calendar today.")
     if due:
@@ -194,9 +230,15 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:  # keep running; report plainly
             d.log("error", error=f"{type(exc).__name__}: {exc}")
             print(f"error: {exc}", file=sys.stderr, flush=True)
-        for _ in range(int(args.interval * 10)):
+        for i in range(int(args.interval * 10)):
             if stop:
                 break
+            if i % (LOOK_S * 10) == 0:
+                try:
+                    for ev in d.look():
+                        print(json.dumps(ev, default=str), flush=True)
+                except Exception as exc:
+                    d.log("error", error=f"{type(exc).__name__}: {exc}")
             time.sleep(0.1)
     d.log("stop")
     return 0

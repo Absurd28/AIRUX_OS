@@ -13,6 +13,8 @@ import subprocess
 import urllib.parse
 from pathlib import Path
 
+from .. import documents
+from ..changes import remembered
 from .base import (I, Registry, Risk, S, Tool, ToolError, exists_dir, exists_path, expand, parent_dir, run,
                    truncate)
 
@@ -60,6 +62,12 @@ def read_file(path: str, max_chars: int = 8000) -> dict:
     p = _must_exist(path)
     if p.is_dir():
         raise ToolError(f"is a folder, not a file: {p}")
+    if p.suffix.lower() in (".pdf", ".docx"):
+        try:
+            text = documents.read(p)
+        except RuntimeError as exc:
+            raise ToolError(str(exc)) from None
+        return {"path": str(p), "bytes": p.stat().st_size, "text": truncate(text, min(max_chars, TEXT_LIMIT))}
     raw = p.read_bytes()[: max(1, min(max_chars, TEXT_LIMIT)) * 4]
     if b"\0" in raw[:4096]:
         raise ToolError(f"binary file, not shown: {p}")
@@ -296,8 +304,10 @@ def make_browser_tool(session):
     return browser, risk, readback
 
 
-def register(reg: Registry, browser_session=None) -> None:
+def register(reg: Registry, browser_session=None, vault=None) -> None:
     A = "desktop"
+    # with a vault, the last change can be taken back (the `document` tool's undo)
+    write, move, delete = (write_file, move_path, delete_path) if vault is None else remembered(vault, write_file, move_path, delete_path)
     reg.add(Tool("list_dir", A, "list the files and folders in a folder",
                  {"path": S("folder path"), "show_hidden": {"type": "boolean"}}, ["path"], list_dir,
                  entities=lambda a: [exists_dir(a["path"])]))
@@ -309,14 +319,14 @@ def register(reg: Registry, browser_session=None) -> None:
                  ["path"], read_file, entities=lambda a: [exists_path(a["path"], "file")], untrusted=True))
     reg.add(Tool("write_file", A, "write text to a file (creates it, overwrites it, or appends)",
                  {"path": S("file path"), "content": S("text to write"), "append": {"type": "boolean"}},
-                 ["path", "content"], write_file, _write_risk, entities=_write_entities,
+                 ["path", "content"], write, _write_risk, entities=_write_entities,
                  readback=_write_readback, changes_state=True, changes_path=lambda a: a["path"]))
     reg.add(Tool("move_path", A, "move or rename a file or folder",
                  {"source": S("existing path"), "destination": S("new path or folder")},
-                 ["source", "destination"], move_path, _move_risk, entities=_move_entities,
+                 ["source", "destination"], move, _move_risk, entities=_move_entities,
                  readback=_move_readback, changes_state=True, changes_path=lambda a: a["source"]))
     reg.add(Tool("delete_path", A, "delete a file or folder (moves it to the trash)",
-                 {"path": S("path to delete")}, ["path"], delete_path, frozenset({Risk.DELETE}),
+                 {"path": S("path to delete")}, ["path"], delete, frozenset({Risk.DELETE}),
                  entities=lambda a: [exists_path(a["path"])], readback=_delete_readback, changes_state=True,
                  changes_path=lambda a: a["path"]))
     reg.add(Tool("open_app", A, "open an installed application, optionally with a file or URL",

@@ -18,7 +18,8 @@ MAX_TOOLS_PER_AGENT = 8
 # gets a 9th, `security` (Phagos, the antivirus), and a 10th, `hardware` (AIRUX Drivers); the Assistant
 # agent gets a 9th, `phone` (AIROX Connect). Phase 10 (AIRA for Windows' skills) adds one combined tool per
 # subject: Desktop `window` and `in_app`; System `controls`, `programs` and `software`.
-TOOL_CAP = {"desktop": 11, "system": 13, "assistant": 9}
+# Then `document` (Desktop), and `ideas` and `schedule` (Assistant).
+TOOL_CAP = {"desktop": 12, "system": 13, "assistant": 11}
 
 
 def tool_cap(agent: str) -> int:
@@ -134,6 +135,8 @@ class Registry:
     # registries (callers "taskmgr", "connect") so their actions pass the same broker without
     # becoming tools the model can route to.
     agents: tuple[str, ...] = AGENTS
+    # what the tools share about the conversation (aira.talk.Talk); None in registries without a model
+    talk: Any = None
 
     def add(self, tool: Tool) -> Tool:
         if tool.name in self.tools:

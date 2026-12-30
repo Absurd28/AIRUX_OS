@@ -136,6 +136,12 @@ These hallucination controls are implemented in code, not only in prompts.
 - **Voice commands:** "what do you know about me", "forget X", "export my memory", "pause memory".
 - **Reminder daemon** (a systemd user service): it checks every 30 seconds. At the due time it shows
   a desktop notification and speaks the reminder, and repeats it at unlock if the screen was locked.
+  Repeating reminders move on to their next time, and an event is announced 15 minutes before it starts. Every 5 seconds
+  it looks at the downloads, programs and files the user asked to hear about, and tells once the screen is unlocked.
+- **Never kept:** passwords, codes, card, bank, Aadhaar and PAN numbers are refused, and hidden in the action log.
+- **Undo:** the old version of a file AIRA changed stays in the vault for 30 days. "Undo that" refuses when the file changed since.
+- **Locked copy:** "back up your memory to my USB stick" writes an encrypted copy with its own recovery code, which is shown and
+  never spoken. `aira --restore-memory FILE` adds it back. Nothing is ever copied by itself.
 - **Login briefing:** today's events, due reminders, and watched jobs that finished or failed.
   Calendars are imported from .ics files.
 

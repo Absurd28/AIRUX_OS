@@ -75,9 +75,11 @@ def power(action: str) -> dict:
     if r.returncode != 0:
         raise ToolError((r.stderr or r.stdout).strip()[-300:] or f"{action} failed")
     if action == "lock":
-        time.sleep(1)
-        s = subprocess.run(["loginctl", "show-session", session(), "-p", "LockedHint",
-                            "--value"], capture_output=True, text=True, timeout=5).stdout.strip()
+        s, end = "", time.monotonic() + 6          # the lock screen has to start first
+        while s != "yes" and time.monotonic() < end:
+            time.sleep(0.3)
+            s = subprocess.run(["loginctl", "show-session", session(), "-p", "LockedHint",
+                                "--value"], capture_output=True, text=True, timeout=5).stdout.strip()
         return {"action": action, "verified": s == "yes", "detail": "the PC is locked" if s == "yes" else
                 "the lock was asked for, but the session does not report locked"}
     return {"action": action, "verified": True, "detail": f"{action} started"}

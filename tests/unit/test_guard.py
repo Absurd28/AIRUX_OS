@@ -307,7 +307,7 @@ def test_blocked_call_not_reported_as_failed(home, tmp_path):
                                        call("add_reminder", text="it", when="later")])
     turn = orch.handle("Remind me about it later")
     assert "unknown error" not in turn.reply and "failed" not in turn.reply
-    assert turn.reply.startswith("I couldn't understand the time")
+    assert turn.kind == "ask" and turn.reply.startswith("When")
 
 
 def test_forget_is_not_recorded_as_episode(home, tmp_path):
@@ -370,12 +370,12 @@ def test_vague_time_is_asked_before_calling(home, tmp_path):
     orch, _, executed = make(home, tmp_path, [route("assistant", "remind later"),
                                               call("add_reminder", text="it", when="later")])
     turn = orch.handle("Remind me about it later")
-    assert executed == [] and turn.kind == "ask" and "time" in turn.reply and turn.reply.endswith("?")
+    assert executed == [] and turn.kind == "ask" and turn.reply == "When should that be?"
 
 
 def test_same_tool_failing_twice_stops(home, tmp_path):
-    script = [route("assistant", "dentist"), call("agenda", day="next week"),
-              call("agenda", day="this week"), call("agenda", day="soon")]
+    script = [route("assistant", "dentist"), call("agenda", day="some day"),
+              call("agenda", day="whenever"), call("agenda", day="soon")]
     orch, llm, executed = make(home, tmp_path, script)
     turn = orch.handle("When is my dentist appointment?")
     assert executed == ["agenda", "agenda"] and len(llm.script) == 1

@@ -123,6 +123,8 @@ def spoken_text(reply: str) -> str:
     """What AIRA says aloud. The screen keeps the precise status lines (they drive the shell's tags);
     speech turns them into what a person would say and skips 'Verified:' and 'Sources:' lines."""
     said = [humanize_line(l) for l in reply.splitlines()]
+    if not any(said):       # something was done and there is nothing else to say: say that
+        said = [f"{(l := line.strip()[10:])[:1].upper()}{l[1:]}" for line in reply.splitlines() if line.strip().startswith("Verified: ")]
     return EMOJI.sub("", " ".join(s for s in said if s)).strip()
 
 

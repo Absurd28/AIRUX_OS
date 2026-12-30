@@ -59,7 +59,7 @@ def test_registry_shape(setup):
     assert 30 <= len(reg.tools) <= 60      # ~30 in phase 2; + browser, security, hardware, phone; + phase 10
     for a in AGENTS:
         assert 1 <= len(reg.for_model(a)) <= tool_cap(a)
-    assert tool_cap("desktop") == 11 and tool_cap("system") == 13 and tool_cap("assistant") == 9
+    assert tool_cap("desktop") == 12 and tool_cap("system") == 13 and tool_cap("assistant") == 11
     assert all(tool_cap(a) == MAX_TOOLS_PER_AGENT for a in AGENTS if a not in ("desktop", "system", "assistant"))
     for t in reg.tools.values():
         s = t.args_schema()
@@ -136,6 +136,8 @@ RISKY_CALLS = [
     ("research", "web_search", {"query": "transformers"}),
     ("research", "fetch_page", {"url": "https://example.org"}),
     ("assistant", "forget", {"topic": "project x"}),
+    ("assistant", "schedule", {"action": "cancel", "what": "dentist"}),
+    ("desktop", "document", {"action": "undo"}),
 ]
 
 

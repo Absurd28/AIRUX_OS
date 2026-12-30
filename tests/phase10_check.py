@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Phase 10 check: AIRA's PC skills on the real Plasma desktop, in QEMU. Run as root.
+"""Phase 10 check: AIRA's new skills on the real Plasma desktop, in QEMU. Run as root.
 
-  phase10_check.py            boot the ISO and run tests/phase10_desk.py in the user's session
+  phase10_check.py            boot the ISO and run tests/phase10_desk.py and phase10_notes.py in the user's session
+  phase10_check.py notes      only that one (desk or notes)
   phase10_check.py --patch    the same with this checkout's code and the packages an older ISO lacks
   --keep                      leave the VM running
 
@@ -21,6 +22,8 @@ import desktop_check as dc  # noqa: E402
 import phase8_check as p8  # noqa: E402
 
 vm, D, sh = p8.vm, p8.D, p8.sh
+PACKAGES = ("fpdf2", "python-docx", "xlsxwriter", "lxml", "pillow", "fonttools")
+PARTS = ("notes", "desk")          # desk ends by locking the screen
 NEEDS = "gir1.2-atspi-2.0 at-spi2-core playerctl wireplumber python3-dbus python3-gi"
 
 
@@ -43,6 +46,10 @@ def patch() -> None:
     sh("for i in 1 2 3 4 5 6 7 8; do getent hosts deb.debian.org >/dev/null && break; sleep 3; done")
     r = sh(f"apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-upgrade {NEEDS} 2>&1 | tail -1", timeout=240)
     print("added:", r["out"].strip())
+    pins = [l for l in (REPO / "requirements.lock").read_text().splitlines() if l.split("==")[0] in PACKAGES]
+    r = sh(f"python3 -m venv --upgrade-deps /tmp/pipvenv >/dev/null; /tmp/pipvenv/bin/pip --python /opt/aira/venv/bin/python install -q {' '.join(pins)} 2>&1 | tail -2",
+           timeout=240)
+    print("python packages:", r["out"].strip() or "ok")
 
 
 def main() -> int:
@@ -58,14 +65,16 @@ def main() -> int:
         print("FAIL: no Plasma session")
         return 1
     sh("loginctl unlock-sessions")
-    vm.put(D, REPO / "tests" / "phase10_desk.py", "/tmp/phase10_desk.py")
-    r = dc.as_user(env, "PYTHONPATH=/opt/aira/app /opt/aira/venv/bin/python /tmp/phase10_desk.py", timeout=280)
-    print(r["out"], r["err"][-1500:])
-    done = json.loads(r["out"].rsplit("PHASE10 ", 1)[1]) if "PHASE10 " in r["out"] else {}
+    done = {}
+    for part in [p for p in PARTS if p in sys.argv] or PARTS:
+        vm.put(D, REPO / "tests" / f"phase10_{part}.py", f"/tmp/phase10_{part}.py")
+        r = dc.as_user(env, f"PYTHONPATH=/opt/aira/app /opt/aira/venv/bin/python /tmp/phase10_{part}.py", timeout=280)
+        print(r["out"], r["err"][-1500:])
+        done |= json.loads(r["out"].rsplit("PHASE10 ", 1)[1]) if "PHASE10 " in r["out"] else {f"{part}_ran": False}
     if "--keep" not in sys.argv:
         vm.stop(D)
     bad = [k for k, ok in done.items() if not ok]
-    print(f"{'PASS' if done and not bad else 'FAIL'}: {len(done) - len(bad)} of {len(done)} PC skills{'; failed: ' + ', '.join(bad) if bad else ''}")
+    print(f"{'PASS' if done and not bad else 'FAIL'}: {len(done) - len(bad)} of {len(done)} skills{'; failed: ' + ', '.join(bad) if bad else ''}")
     return 0 if done and not bad else 1
 
 

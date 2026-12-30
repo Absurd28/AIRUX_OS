@@ -71,6 +71,31 @@ def gecos_first_name() -> list[str]:
     return [first] if first and first.isalpha() else []
 
 
+_YOU = {"my": "your", "mine": "yours", "i": "you", "me": "you", "i'm": "you're", "im": "you're", "i've": "you've", "i'll": "you'll", "i'd": "you'd",
+        "myself": "yourself", "am": "are"}
+
+
+_ME = {"your": "my", "yours": "mine", "yourself": "myself", "you're": "I'm", "you've": "I've", "you'll": "I'll", "you'd": "I'd"}
+_AFTER_YOU = r"(?=\s+(?:can|could|will|would|have|had|should|must|may|help|know|run|live|work|do|did|make|said|told)\b)"
+
+
+def to_you(fact: str) -> str:
+    """"my guide is Dr. Rao" -> "your guide is Dr. Rao"; and "you are my best project" -> "I'm your best project"."""
+    t = fact.strip().rstrip(".")
+    for old, new in ((r"\bi was\b", "\0you were"), (r"\byou are\b", "\0I'm"), (r"\byou were\b", "\0I was"), (r"\bare you\b", "\0am \0I"),
+                     (r"\byou\b" + _AFTER_YOU, "\0I"), (r"\byou\b(?!['’])", "\0me")):
+        t = re.sub(r"(?<!\0)" + old, new, t, flags=re.I)        # the mark keeps a turned word from being turned back
+
+    def turn(m: re.Match) -> str:
+        w = m.group(0)
+        if m.start() and t[m.start() - 1] == "\0":
+            return w
+        new = (_YOU | _ME).get(w.lower().replace("’", "'"), w)
+        return new[:1].upper() + new[1:] if m.start() and w[0].isupper() and w[0] != "I" else new
+    t = re.sub(r"\b(?:(?:I|you)['’]\w+|\w+)(?!['’]\w)", turn, t, flags=re.I)
+    return t.replace("\0", "")
+
+
 class Persona:
     def __init__(self, names: list[str] | None = None, rng: random.Random | None = None):
         self.names = names if names is not None else load_names()
@@ -156,7 +181,8 @@ SPOKEN_TOOL = {"delete_path": "deleting that", "write_file": "writing that file"
                "run_command": "running that command", "containers": "changing that container",
                "python_env": "installing into that environment", "arxiv_search": "searching arXiv",
                "web_search": "searching the web", "fetch_page": "opening that page", "browser": "using the browser",
-               "forget": "forgetting that"}
+               "forget": "forgetting that", "document": "changing that file", "schedule": "changing your schedule",
+               "ideas": "changing that idea", "fix_spelling": "correcting that name", "backup_memory": "copying my memory"}
 
 
 def _say_tool(tool: str) -> str:
@@ -166,7 +192,7 @@ def _say_tool(tool: str) -> str:
 def humanize_line(line: str) -> str | None:
     """Spoken form of one displayed line; None means 'don't say it'."""
     s = line.strip()
-    if not s or s.startswith("Verified:") or s.startswith("Sources:"):
+    if not s or s.startswith(("Verified:", "Sources:", "Recovery code:")):
         return None
     m = re.match(r"Not done: (\w+) needs your confirmation", s)
     if m:

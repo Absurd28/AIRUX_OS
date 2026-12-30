@@ -34,7 +34,8 @@ HOT_CACHE_MAX = 32 * MiB
 DECAY_PER_DAY = 0.95
 USE_BOOST, IMPORTANCE_CAP = 1.0, 10.0
 RETENTION = {"schedule_after_event": dt.timedelta(days=30), "episode_compact": dt.timedelta(days=90),
-             "action": dt.timedelta(days=30)}
+             "action": dt.timedelta(days=30), "undo": dt.timedelta(days=30)}
+UNDO_MOST = 16 * MiB       # old versions kept for undo, together
 EPISODE_LINE = 120
 # cosine distances measured with nomic-embed-text v1.5 (256 dims), 2026-11-14: related 0.12-0.30,
 # unrelated >= 0.40. Search keeps vector hits up to 0.35; forget removes only up to 0.30.
@@ -68,6 +69,9 @@ CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY, label TEXT NOT NULL, pid INTEGER, unit TEXT, started TEXT NOT NULL,
   finished TEXT, status TEXT, notified INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS undo (   -- AIRA's own changes to files, to take the last one back
+  id INTEGER PRIMARY KEY, created TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, other TEXT, before BLOB, after TEXT);
+CREATE TABLE IF NOT EXISTS watches (id INTEGER PRIMARY KEY, since TEXT NOT NULL, data TEXT NOT NULL);
 """
 
 
@@ -220,7 +224,7 @@ class Vault:
             self.db.execute("UPDATE items SET has_vec=1 WHERE id=?", (iid,))
 
     def update(self, iid: int, **fields) -> None:
-        allowed = {"text", "event_time", "meta", "importance", "compacted"}
+        allowed = {"text", "event_time", "meta", "importance", "compacted", "created"}
         if not set(fields) <= allowed:
             raise ValueError(f"cannot update {set(fields) - allowed}")
         with self._lock:
@@ -336,6 +340,26 @@ class Vault:
         removed = [it for it in hits.values() if it.kind != "action"]
         self.delete([it.id for it in removed])
         self._redact_actions(topic)
+        self._forget_undo(topic)
+        return removed
+
+    def forget_everything(self) -> list[Item]:
+        """All that is known about the user. The action log keeps when and what kind of thing was done, not its words."""
+        removed = [it for k in KINDS if k != "action" for it in self.by_kind(k)]
+        self.delete([it.id for it in removed])
+        with self._lock:
+            for it in self.by_kind("action"):
+                try:
+                    entry = json.loads(it.text)
+                    entry = json.dumps({**entry, "args": {k: "[forgotten]" for k in entry.get("args") or {}}, "error": None})
+                except (ValueError, AttributeError):
+                    entry = "[forgotten]"
+                self.db.execute("UPDATE items SET text=? WHERE id=?", (entry, it.id))
+            for table in ("undo", "watches", "jobs"):
+                self.db.execute(f"DELETE FROM {table}")
+            self.db.execute("DELETE FROM settings WHERE key='spellings'")
+            self.db.commit()
+        self.refresh_hot()
         return removed
 
     def _redact_actions(self, topic: str) -> int:
@@ -385,6 +409,38 @@ class Vault:
             json.dump({"exported": iso(self.clock()), "items": items, "jobs": jobs}, f, indent=2)
         return {"file": str(dest), "items": len(items), "jobs": len(jobs)}
 
+    # ------------------------------------------------------------- undo
+    def keep_undo(self, kind: str, path: Path | str, other: str | None = None, before: bytes | None = None,
+                  after: str | None = None) -> int:
+        with self._lock:
+            iid = self.db.execute("INSERT INTO undo(created, kind, path, other, before, after) VALUES (?,?,?,?,?,?)",
+                                  (iso(self.clock()), kind, str(path), other, before, after)).lastrowid
+            while self.db.execute("SELECT coalesce(sum(length(before)), 0) FROM undo").fetchone()[0] > UNDO_MOST:
+                self.db.execute("DELETE FROM undo WHERE id=(SELECT min(id) FROM undo WHERE before IS NOT NULL)")
+            self.db.commit()
+        return iid
+
+    def last_undo(self) -> dict | None:
+        with self._lock:
+            r = self.db.execute("SELECT id, created, kind, path, other, before, after FROM undo ORDER BY id DESC LIMIT 1").fetchone()
+        return dict(zip(("id", "created", "kind", "path", "other", "before", "after"), r)) if r else None
+
+    def drop_undo(self, uid: int) -> None:
+        with self._lock:
+            self.db.execute("DELETE FROM undo WHERE id=?", (uid,))
+            self.db.commit()
+
+    def _forget_undo(self, topic: str) -> int:
+        """Old versions of files that mention a forgotten topic go too."""
+        terms = [t for t in re.findall(r"\w+", topic.lower()) if len(t) > 1]
+        with self._lock:
+            rows = self.db.execute("SELECT id, path, other, before FROM undo").fetchall()
+            gone = [r[0] for r in rows if terms and all(
+                t in f"{r[1]} {r[2] or ''} {(r[3] or b'').decode('utf-8', 'ignore')}".lower() for t in terms)]
+            self.db.executemany("DELETE FROM undo WHERE id=?", [(i,) for i in gone])
+            self.db.commit()
+        return len(gone)
+
     # ------------------------------------------------------------- schedule helpers
     def due_reminders(self, now: dt.datetime) -> list[Item]:
         return [it for it in self.by_kind("schedule", "AND event_time <= ?", (iso(now),), "event_time")
@@ -430,6 +486,7 @@ class Vault:
             acts = [r[0] for r in self.db.execute("SELECT id FROM items WHERE kind='action' AND created < ?",
                                                   (iso(now - RETENTION["action"]),))]
             report["purged_actions"] = self.delete(acts)
+            self.db.execute("DELETE FROM undo WHERE created < ?", (iso(now - RETENTION["undo"]),))
             # compaction: episodes older than 90 days become one line
             for iid, text in self.db.execute(
                     "SELECT id, text FROM items WHERE kind='episode' AND compacted=0 AND created < ?",

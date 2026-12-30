@@ -15,6 +15,7 @@ from .config import Config
 from .llm import LLM, LLMError
 from .memory.embed import Embedder
 from .memory.keys import get_key
+from .memory.private import scrub
 from .memory.vault import Vault
 from . import guard, intent, steps
 from .agents import AgentRun
@@ -53,13 +54,15 @@ CHAT = ("greeting", "thanks", "about", "smalltalk")
 ROUTER_ROLES = {
     "system": "settings, power, network, services, packages, GPU and disk health, antivirus, drivers, volume, "
               "brightness, music playback, running programs, startup apps, software updates.",
-    "desktop": "files and folders (list, find by name, read, write, move, delete), applications and their windows, the "
-               "clipboard, and the web browser (open pages, search the web in the browser, read and click).",
+    "desktop": "files and folders (list, find by name, read, write, move, delete), letters, documents and tables as PDF, Word or "
+               "Excel, undoing a file change, applications and their windows, the clipboard, and the web browser (open pages, "
+               "search the web in the browser, read and click).",
     "dev": "git, tests, terminal commands, Podman containers, Python environments, watching running jobs "
            "and services (to say when they stop or finish).",
     "research": "local notes and papers, document summaries with citations, datasets (CSV/TSV rows, columns "
                 "and previews), arXiv and web search, fetching a web page by URL, and Jupyter notebooks and kernels.",
-    "assistant": "reminders, calendar events, facts remembered about the user, the user's phone.",
+    "assistant": "reminders, calendar events (add, move, cancel), facts remembered about the user, the user's ideas notebook, "
+                 "the user's phone.",
 }
 
 
@@ -125,11 +128,11 @@ class Orchestrator:
             1, (os.cpu_count() or 2) * self.controller.slots // self.controller.max_slots))
         self.browser = make_browser(config)
         self.registry = registry or build_registry(config, vault, key_source, llm=self.llm, pool=self.pool,
-                                                   browser=self.browser)
+                                                   browser=self.browser, name=(config.user_names or [""])[0])
         self.listeners: list = []  # the shell subscribes here: callable(event: dict)
         self._suggestion: tuple[str, str, float] | None = None   # (command, suggested path, when)
         self.broker = Broker(self.registry, None, confirm,
-                             sink=lambda e: vault.add("action", json.dumps(e, default=str), embed=False))
+                             sink=lambda e: vault.add("action", json.dumps(scrub(e), default=str), embed=False))
         self.persona = Persona(config.user_names)
         self.companion = Companion(self.llm, self.persona, vault, slot=0)
         # slot 0 = orchestrator, 1..5 = sub-agents (wrapping if the server has fewer slots)
@@ -182,6 +185,8 @@ class Orchestrator:
     def handle(self, command: str) -> Turn:
         # a "yes" to "Did you mean ~/x?" runs the earlier request again with the path (or time) the user just
         # confirmed. It is the user's choice now, not a guess, and it still passes every guard layer.
+        if self.registry.talk is not None:
+            self.registry.talk.hear(command)
         sugg, self._suggestion = self._suggestion, None
         base = command
         if sugg and YES.match(command) and time.monotonic() - sugg[2] < SUGGESTION_TTL:
@@ -201,7 +206,7 @@ class Orchestrator:
             first = turn.reply.strip().split("\n", 1)[0]
             forgot = any(s.tool == "forget" for r in turn.runs for s in r.tool_calls)
             # a "forget X" request must not put X straight back into memory
-            text = "Forgot a topic on request." if forgot else f"{command} -> {first}"
+            text = "Forgot a topic on request." if forgot else scrub(command) + " -> " + scrub(first)
             try:
                 self.vault.add("episode", text)
             except Exception:

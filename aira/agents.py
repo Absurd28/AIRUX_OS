@@ -190,6 +190,8 @@ class SubAgent:
                 except Exception as exc:
                     s.verified, s.readback = False, f"read-back failed: {exc}"
             out.guard_events.append(f"L6 {tool} verified={s.verified}: {s.readback}")
+        if t is not None and result.ok and self.registry.talk is not None and t.reads_others(result.data):
+            self.registry.talk.read(result.data)      # what a letter or note may be written from
         out.steps.append(s)
         return s, result, decision.reason
 
@@ -363,6 +365,10 @@ class SubAgent:
         if normalised != text:
             out.guard_events.append("L9 unavailability reply normalised to 'I'm not sure'")
             text = normalised
+        # what a change left for the user to check ("a draft", "you didn't tell me these") is never left out
+        notes = [s.result["data"]["note"] for s in mutations if s.verified and isinstance(s.result.get("data"), dict) and s.result["data"].get("note")]
+        if notes:
+            text = "\n".join([text, *(n for n in dict.fromkeys(notes) if n not in text)]).strip()
         # layer 8: research answers carry sources; sentences no source supports are flagged
         if guard.on(8) and self.name == "research" and text and not text.lower().startswith("i'm not sure"):
             srcs = research_sources(ok_calls)
