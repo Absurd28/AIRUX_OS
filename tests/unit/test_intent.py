@@ -403,3 +403,16 @@ def test_her_introduction_only_for_questions_about_her(home, tmp_path, command):
     assert [r["agent"] for r in turn.route] == ["assistant"] and "Adaptive Intelligent" not in turn.reply
     orch, _, executed = make(home, tmp_path, [{"chat": "about"}])
     assert "Adaptive Intelligent" in orch.handle("Who are you?").reply
+
+
+@pytest.mark.parametrize("chat", ["about", "greeting", "thanks"])
+def test_a_question_about_the_past_is_never_small_talk(home, tmp_path, chat):
+    for command in ("What did I tell you about project Falcon?", "What did I have for breakfast?", "Did I mention the lab"):
+        orch, _, _ = make(home, tmp_path, [{"chat": chat}, call("recall", query="it"), reply("I'm not sure, I have nothing about that.")])
+        assert [r["agent"] for r in orch.handle(command).route] == ["assistant"], command
+
+
+def test_small_talk_stays_small_talk(home, tmp_path):
+    for command in ("Have a nice day!", "I told my friends about you, they love you", "How are you?"):
+        orch, _, _ = make(home, tmp_path, [{"chat": "greeting"}])
+        assert not orch.handle(command).runs, command

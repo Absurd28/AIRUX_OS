@@ -252,8 +252,9 @@ class Orchestrator:
         except LLMError as exc:
             turn.kind, turn.reply = "error", f"I couldn't reach the model: {exc}"
             return turn
-        if r.get("chat") == "about" and (not ABOUT_HER.search(command) or TOLD_HER.search(command)) \
-                and not intent.unnamed_command(command):       # "When is my thesis deadline?"
+        # "When is my thesis deadline?" is no question about her, and "What did I tell you about Falcon?" no greeting
+        asked_back = "chat" in r and TOLD_HER.search(command) and re.search(r"\?|^\W*(?:what|when|where|who|which|how|did|have)\b", command, re.I)
+        if (asked_back or r.get("chat") == "about" and not ABOUT_HER.search(command)) and not intent.unnamed_command(command):
             turn.notes.append("not about AIRA: sent to her memory and calendar")
             r = {"route": [{"agent": "assistant", "task": command}]}
         # the router never writes free-text answers (grounding layer 3): only fixed texts
