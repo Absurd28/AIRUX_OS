@@ -353,7 +353,7 @@ class Phagos:
             self.cpu_prev[p.key] = (p.cpu, now)
             cpu_frac = (p.cpu - prev[0]) / procmon.CLK / max(0.1, now - prev[1]) if prev else 0.0
             a = acts.get(p.key, procmon.Activity())
-            risky = p.exe.startswith(procmon.RISKY_EXE) or p.deleted
+            risky = p.deleted or procmon.from_temp(p)
             if not (a.writes or a.canary or a.bad_writes or cpu_frac > 0.5 or risky):
                 continue
             if self._allowed(p) or any(x.key == p.key for x in self.paused.values()):

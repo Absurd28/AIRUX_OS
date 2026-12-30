@@ -12,6 +12,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import features as F
+
 CLK = os.sysconf("SC_CLK_TCK")
 INTERPRETERS = {"python", "python3", "perl", "ruby", "node", "nodejs", "php", "lua", "bash", "sh", "dash", "zsh",
                 "fish", "ksh", "tclsh", "java", "busybox", "pwsh", "osascript"}
@@ -20,7 +22,6 @@ PROTECTED = {"systemd", "init", "kwin_wayland", "kwin_x11", "plasmashell", "Xway
              "dbus-daemon", "dbus-broker", "pipewire", "wireplumber", "pipewire-pulse", "polkitd", "NetworkManager",
              "systemd-logind", "systemd-journald", "udevd", "systemd-udevd", "phagosd", "kded6", "ksmserver",
              "startplasma-wayland", "plasma_session"}
-RISKY_EXE = ("/tmp/", "/dev/shm/", "/var/tmp/", "/run/user/")
 
 
 @dataclass
@@ -144,9 +145,19 @@ def script_of(p: Proc) -> str | None:
     return None
 
 
+def from_temp(p: Proc, root: str = "/proc") -> bool:
+    """It runs from a temporary folder (and not from a system being installed there, see features.mounted_system)."""
+    if not p.exe.startswith(F.RISKY):
+        return False
+    try:
+        return p.deleted or not F.mounted_system(p.exe, os.stat(f"{root}/{p.pid}/exe"))
+    except OSError:
+        return True
+
+
 def trusted(p: Proc, own: Ownership) -> bool:
     """A package's own program doing its own job (an interpreter only when its script is packaged too)."""
-    if not own.owned(p.exe):
+    if not own.owned(p.exe) and (not p.exe.startswith(F.RISKY) or from_temp(p)):
         return False
     if interpreter(p):
         s = script_of(p)
@@ -190,7 +201,7 @@ def signals(p: Proc, a: Activity, own: Ownership, cpu_frac: float, new_sockets: 
         pamp += 10; why.append(f"wrote {a.canary} decoy file(s)")
     if a.bad_writes:
         pamp += 5; why.append(f"wrote {a.bad_writes} file(s) flagged by signatures")
-    if p.exe.startswith(RISKY_EXE):
+    if from_temp(p):
         pamp += 2; why.append("runs from a temporary folder")
     if p.deleted:
         pamp += 3; why.append("runs from a deleted file")

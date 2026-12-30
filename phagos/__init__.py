@@ -8,4 +8,4 @@ Named after the phagocyte, the white blood cell that finds and eats invaders. En
   dca         Dendritic Cell Algorithm (Danger Theory): processes judged by danger and safe signals
 Standard library only, so it runs on Debian's own Python with no extra packages.
 """
-__version__ = "0.1.0"
+__version__ = "0.1.1"

@@ -41,6 +41,7 @@ _SUS = [re.compile(p, re.I) for p in SUSPICIOUS]
 _NET = re.compile(rb"\b\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}\b|https?://[\x21-\x7e]{4,80}")
 _PRINTABLE = bytes(range(32, 127)) + bytes([9, 10, 13])
 RISKY = ("/tmp/", "/dev/shm/", "/var/tmp/", "/run/user/")
+DISK_FS = ("ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs")
 
 
 @dataclass
@@ -97,6 +98,50 @@ def _elf_traits(head: bytes) -> dict:
     return t
 
 
+def _mounts(mountinfo: str) -> list[tuple[str, bool]]:
+    """(mount point, is it a real disk) for every mount, in mount order."""
+    out = []
+    for line in Path(mountinfo).read_text(errors="replace").splitlines():
+        left, _, right = line.partition(" - ")
+        f, g = left.split(), right.split()
+        if len(f) > 4 and len(g) > 1:
+            point = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), f[4])
+            out.append((point, g[0] in DISK_FS and g[1].startswith("/dev/")))
+    return out
+
+
+def mounted_system(path: str, st: os.stat_result | None = None, mountinfo: str = "/proc/self/mountinfo",
+                   lstat=os.lstat) -> bool:
+    """A file of a system on a disk of its own that is mounted below a temporary folder, as the installer does.
+
+    It runs the new system's programs from /tmp/calamares-root-*. Only root can mount a disk there, and here every
+    folder down to the file must be root's and closed to everyone else. A program that somebody, root included,
+    merely put in a temporary folder stays risky. `st` (of the file that really runs) must be the file at `path`."""
+    top = next((r for r in RISKY if path.startswith(r)), None)
+    if top is None:
+        return False
+    here, below = top.rstrip("/"), []
+    try:
+        for part in path[len(top):].split("/"):
+            if part in ("", ".", ".."):
+                return False
+            here += "/" + part
+            s = lstat(here)
+            if s.st_uid != 0 or stat.S_ISLNK(s.st_mode) or s.st_mode & 0o022:
+                return False
+            below.append(here)
+        if st is not None and (s.st_dev, s.st_ino) != (st.st_dev, st.st_ino):
+            return False
+        on = [(p, disk) for p, disk in _mounts(mountinfo) if path.startswith(p.rstrip("/") + "/")]
+    except (OSError, ValueError):
+        return False
+    if not on:
+        return False
+    longest = max(len(p) for p, _ in on)
+    point, disk = [m for m in on if len(m[0]) == longest][-1]      # the last mount on a point is the one that counts
+    return disk and point in below
+
+
 def read(path: str | os.PathLike, fd: int | None = None) -> FileInfo | None:
     """Sample a regular file (by path, or through an already open descriptor). None if not readable."""
     try:
@@ -120,11 +165,11 @@ def read(path: str | os.PathLike, fd: int | None = None) -> FileInfo | None:
     except OSError:
         return None
     info = FileInfo(str(path), st.st_size, st.st_mode, head, tail)
-    info.vector, info.traits = vectorize(info)
+    info.vector, info.traits = vectorize(info, info.path.startswith(RISKY) and not mounted_system(info.path, st))
     return info
 
 
-def vectorize(info: FileInfo) -> tuple[list[float], dict]:
+def vectorize(info: FileInfo, risky: bool | None = None) -> tuple[list[float], dict]:
     data = info.data
     ent = entropy(data)
     is_elf = data[:4] == b"\x7fELF"
@@ -134,7 +179,7 @@ def vectorize(info: FileInfo) -> tuple[list[float], dict]:
     printable = 1 - len(data.translate(None, _PRINTABLE)) / len(data) if data else 0.0
     sus = [p.pattern.decode() for p in _SUS if p.search(data)]
     nets = len(_NET.findall(data[:HEAD]))
-    risky = info.path.startswith(RISKY)
+    risky = info.path.startswith(RISKY) if risky is None else risky
     vec = [
         ent / 8.0,
         min(1.0, math.log2(info.size + 1) / 32.0),

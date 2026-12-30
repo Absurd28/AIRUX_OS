@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from phagos import daemon as D
+from phagos import features as F
 from phagos import fanotify as fa
 from phagos.procmon import Activity, read
 
@@ -180,6 +181,57 @@ def test_a_packaged_tool_doing_the_same_is_not_paused(ph):
         time.sleep(0.2)
         assert ransomware_like(ph, child.pid, ticks=12) == []
         assert state(child.pid) in ("S", "R")
+    finally:
+        child.kill()
+
+
+# ---------- a system being installed below /tmp (Calamares)
+
+ROOT = "/tmp/calamares-root-x1"
+APT = ROOT + "/usr/bin/apt-get"
+DISK = f"40 25 254:2 / {ROOT} rw,relatime shared:1 - ext4 /dev/vda2 rw\n"
+
+
+@pytest.mark.parametrize("what, mounts, changed, ok", [
+    ("the installer's new system", DISK, {}, True),
+    ("a separate /usr", DISK + f"41 40 254:3 / {ROOT}/usr rw - btrfs /dev/vda3 rw\n", {}, True),
+    ("no disk of its own, also if root put it there", "", {}, False),
+    ("memory, not a disk", DISK.replace("ext4 /dev/vda2", "tmpfs tmpfs"), {}, False),
+    ("a disk under something else", DISK + f"41 40 0:50 / {ROOT}/usr rw - tmpfs tmpfs rw\n", {}, False),
+    ("something mounted over the disk", DISK + f"41 40 0:50 / {ROOT} rw - overlay overlay rw\n", {}, False),
+    ("a program that shows its own files", DISK.replace("ext4 /dev/vda2", "fuse.x /dev/vda2"), {}, False),
+    ("/tmp itself is a disk", "40 25 254:2 / /tmp rw - ext4 /dev/vda2 rw\n", {}, False),
+    ("somebody else's file", DISK, {APT: (1000, 0o100755)}, False),
+    ("somebody else's folder", DISK, {ROOT: (1000, 0o40755)}, False),
+    ("a file others can change", DISK, {APT: (0, 0o100757)}, False),
+    ("a folder others can change", DISK, {ROOT + "/usr/bin": (0, 0o41777)}, False),
+    ("a link", DISK, {ROOT + "/usr/bin": (0, 0o120777)}, False),
+])
+def test_only_a_system_being_installed_may_run_from_tmp(tmp_path, what, mounts, changed, ok):
+    (tmp_path / "mountinfo").write_text("25 1 0:30 / / rw - overlay overlay rw\n" + mounts)
+
+    def lstat(p):
+        uid, mode = changed.get(p, (0, 0o100755 if p == APT else 0o40755))
+        return os.stat_result((mode, 7, 9, 1, uid, 0, 0, 0, 0, 0))
+    args = {"mountinfo": str(tmp_path / "mountinfo"), "lstat": lstat}
+    assert F.mounted_system(APT, **args) is ok, what
+    assert not F.mounted_system(APT, os.stat("/"), **args)              # another file runs than the one at that path
+    assert not F.mounted_system(ROOT + "/../x", **args) and not F.mounted_system("/usr/bin/apt-get", **args)
+
+
+def test_the_installers_programs_are_not_paused_but_others_in_tmp_are(ph, tmp_path, monkeypatch):
+    """Seen on the 0.2 ISO: apt-get of the system being installed was paused, and the install failed."""
+    shutil.copy(shutil.which("sleep"), tmp_path / "apt-get")
+    monkeypatch.setattr(F, "RISKY", (str(tmp_path) + "/",))
+    child = busy_child(str(tmp_path / "apt-get"))
+    try:
+        time.sleep(0.2)
+        look = lambda n: [x for i in range(n) for x in ph.tick(now=time.monotonic() + i * 2, only={child.pid})]
+        with monkeypatch.context() as m:
+            m.setattr(F, "mounted_system", lambda path, st=None: st.st_ino == os.stat(path).st_ino)
+            assert look(25) == [] and state(child.pid) in ("S", "R")
+        flagged = look(25)
+        assert len(flagged) == 1 and flagged[0].reasons == ["runs from a temporary folder"] and state(child.pid) == "T"
     finally:
         child.kill()
 
