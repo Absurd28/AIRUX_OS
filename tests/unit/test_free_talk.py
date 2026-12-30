@@ -373,6 +373,20 @@ def test_a_panel_that_closes_while_it_opens_is_not_waited_for(monkeypatch):
     assert li.tell_panel("open the browser") is False and next(seen, "all read") == "all read"
 
 
+def test_a_panel_that_is_gone_before_anyone_saw_it_is_not_waited_for(monkeypatch):
+    """Closed within the 0.4 seconds between two looks, or crashed while starting."""
+    from aira import listener as li
+    looks, slept = [], []
+    monkeypatch.setattr(li.time, "sleep", slept.append)
+    monkeypatch.setattr(li.hands_free, "panel_open", lambda: False)
+    assert li.tell_panel("", lambda: looks.append(1) or len(looks) < 3) is False and len(slept) == 3
+    told = []
+    x = li.Listener(lambda pcm, hint="": "Hey AIRA", lambda: "aira-panel-1", lambda said, alive: told.append(alive()) or True, lambda: None)
+    monkeypatch.setattr(li, "running", lambda unit: unit == "aira-panel-1")
+    x._busy.acquire()
+    assert x.check(SimpleNamespace(pcm=b"x", score=0.9)) and told == [True]
+
+
 def test_the_listener_listens_only_if_it_was_turned_on_and_no_panel_is_open(monkeypatch, tmp_path):
     from aira import listener as li
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))

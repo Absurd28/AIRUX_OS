@@ -21,18 +21,27 @@ from . import hands_free
 OPENING = 45.0                       # seconds the panel may take to answer; on a live USB stick it is slow
 
 
-def open_panel() -> None:
-    """In a unit of its own: it goes on when the listener ends."""
+def open_panel() -> str:
+    """In a unit of its own: it goes on when the listener ends. Returns the unit's name."""
     exe = shutil.which("aira-shell") or "/usr/bin/aira-shell"
-    subprocess.run(["systemd-run", "--user", "--collect", "--quiet", "--unit", f"aira-panel-{int(time.time())}", exe], check=True, capture_output=True, timeout=15)
+    unit = f"aira-panel-{int(time.time())}"
+    subprocess.run(["systemd-run", "--user", "--collect", "--quiet", "--unit", unit, exe], check=True, capture_output=True, timeout=15)
+    return unit
 
 
-def tell_panel(said: str) -> bool:
+def running(unit: str) -> bool:
+    try:
+        return subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit], capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return True                          # not known: wait on
+
+
+def tell_panel(said: str, alive=lambda: True) -> bool:
     end, opened = time.monotonic() + OPENING, False
     while time.monotonic() < end:
         time.sleep(0.4)
         if not hands_free.panel_open():
-            if opened:                    # closed again before it was ready: listen for the next call at once
+            if opened or not alive():     # closed again, or it crashed, before it was ready: listen for the next call at once
                 return False
             continue
         opened = True
@@ -70,8 +79,8 @@ class Listener:
             threading.Thread(target=self.chime, daemon=True).start()
             if self.ear is not None:
                 self.ear.listen(False)
-            self.open()
-            if not self.tell(rest):
+            unit = self.open()
+            if not (self.tell(rest, lambda: running(unit)) if unit else self.tell(rest)):
                 print("listener: the panel did not answer", flush=True)
             return True
         except Exception as exc:

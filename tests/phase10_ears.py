@@ -102,12 +102,19 @@ def main() -> int:
         play(other)
         time.sleep(5)
         check("listener_other_name", not hands_free.panel_open())
-        play(call)
-        check("listener_opens", wait(hands_free.panel_open, 25), run("journalctl", "--user", "-u", listener, "-n", "5", "--no-pager", "-o", "cat"))
-        subprocess.run(["pkill", "-f", "aira.shell"], check=False)
-        again = wait(lambda: not hands_free.panel_open() and listening(), 30)             # the panel is gone: the listener waits for the next call
+        opens, back = [], []
+        for stays in (0, 0.5, 5):                    # seconds until the panel is closed again, also before anyone saw it open
+            play(call)
+            opens.append(wait(hands_free.panel_open, 25))
+            time.sleep(stays)
+            subprocess.run(["pkill", "-f", "aira.shell"], check=False)
+            t0 = time.monotonic()
+            back.append(round(time.monotonic() - t0, 1) if wait(lambda: not hands_free.panel_open() and listening(), 15) else None)
+            time.sleep(2)
+        check("listener_opens", all(opens), f"{opens} " + run("journalctl", "--user", "-u", listener, "-n", "5", "--no-pager", "-o", "cat"))
+        again = None not in back                     # the panel is gone: the listener waits for the next call
         hands_free.want(False)
-        check("listener_lets_go", again and wait(lambda: not listening(), 15), f"listened again: {again}")
+        check("listener_lets_go", again and wait(lambda: not listening(), 15), f"seconds until it listened again: {back}")
     finally:
         hands_free.want(False)
         run("systemctl", "--user", "stop", listener)
