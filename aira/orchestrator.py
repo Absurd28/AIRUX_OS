@@ -51,8 +51,9 @@ CHAT = ("greeting", "thanks", "about", "smalltalk")
 # the router sees one short line per agent: the agents' full ROLES grew with new features (antivirus,
 # drivers, the phone) and the longer list made the small model misroute ordinary commands
 ROUTER_ROLES = {
-    "system": "settings, power, network, services, packages, GPU and disk health, antivirus, drivers.",
-    "desktop": "files and folders (list, find by name, read, write, move, delete), applications, the "
+    "system": "settings, power, network, services, packages, GPU and disk health, antivirus, drivers, volume, "
+              "brightness, music playback, running programs, startup apps, software updates.",
+    "desktop": "files and folders (list, find by name, read, write, move, delete), applications and their windows, the "
                "clipboard, and the web browser (open pages, search the web in the browser, read and click).",
     "dev": "git, tests, terminal commands, Podman containers, Python environments, watching running jobs "
            "and services (to say when they stop or finish).",

@@ -1,4 +1,4 @@
-"""Startup apps: XDG autostart entries (/etc/xdg/autostart and ~/.config/autostart).
+"""Startup apps, for AIRA and AIRUX Task Manager: XDG autostart entries (/etc/xdg/autostart and ~/.config/autostart).
 
 A user file with the same name overrides the system one. Disabling a system entry writes a user copy
 with Hidden=true (the XDG way); enabling removes that override again. Entries for other desktops
@@ -7,9 +7,11 @@ with Hidden=true (the XDG way); enabling removes that override again. Entries fo
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 DESKTOP = "KDE"
+PARTS = re.compile(r"(?:aira-|at-spi|calamares-|spice-|xdg-user-dirs|org\.kde\.plasma)")
 
 
 def system_dirs() -> list[Path]:
@@ -64,7 +66,9 @@ def entries(sys_dirs: list[Path] | None = None, udir: Path | None = None) -> lis
         out.append({"id": name, "name": base.get("Name") or e.get("Name") or name[:-8], "icon": base.get("Icon", ""),
                     "command": e.get("Exec", ""), "enabled": _enabled(e),
                     "scope": "user" if "system" not in src else "system",
-                    "overridden": "user" in src and "system" in src})
+                    "overridden": "user" in src and "system" in src,
+                    # a part of the desktop itself (Plasma starts it), or of AIRUX: not an app anybody picked
+                    "part": base.get("X-systemd-skip") == "true" or bool(PARTS.match(name))})
     return sorted(out, key=lambda x: x["name"].lower())
 
 

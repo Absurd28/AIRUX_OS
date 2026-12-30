@@ -12,7 +12,7 @@ import pytest
 
 from airux_taskmgr import perf as PF
 from airux_taskmgr import procs as P
-from airux_taskmgr import startup as ST
+from aira import autostart as ST
 from airux_taskmgr.actions import TaskManager
 
 UID = os.getuid()

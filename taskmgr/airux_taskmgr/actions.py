@@ -27,7 +27,7 @@ from aira.tools.base import CONFIRM, I, Registry, Risk, S, Tool, ToolError
 
 from . import procs as P
 from . import services as SV
-from . import startup as ST
+from aira import autostart as ST
 from .perf import Perf, users
 
 TIMEOUT = 120.0

@@ -105,7 +105,8 @@ Architecture: amd64
 Maintainer: AIRUX <airux@localhost>
 Installed-Size: $SIZE
 Depends: python3 (>= 3.13), python3-venv, libgomp1, adduser, systemd, polkitd | policykit-1, packagekit,
- chromium, pulseaudio-utils, libnotify-bin, poppler-utils, libsecret-tools, git, curl
+ chromium, pulseaudio-utils, libnotify-bin, poppler-utils, libsecret-tools, git, curl, python3-dbus, python3-gi,
+ gir1.2-atspi-2.0, at-spi2-core, playerctl, wireplumber
 Recommends: aira-models-base (= $VERSION), plasma-workspace | notification-daemon, gnome-keyring, podman,
  python3-notebook | jupyter-notebook
 Section: utils

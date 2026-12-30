@@ -106,6 +106,14 @@ def entity_question(missing: list[tuple[str, str]]) -> str:
     kind, value = missing[0]
     if kind == "own words":
         return "I'm not sure of the exact words. What should I write?"
+    if kind == "which":        # more than one match: the choices are in the value
+        return f"I found more than one: {value}. Which one do you mean?"
+    if kind == "question":     # the tool itself knows what is unclear
+        return value
+    if kind == "blocked":      # something AIRA never does; the value says why
+        return f"I can't do that: {value}. Is there something else I can do?"
+    if kind == "open app":
+        return f"I can't see an open app called {value}. Which one do you mean?"
     if kind == "time":
         return f"I couldn't understand the time {value}. When exactly should it be?"
     q = f"I couldn't find the {kind} {value}."

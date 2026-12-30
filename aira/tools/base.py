@@ -16,8 +16,9 @@ from typing import Any, Callable
 MAX_TOOLS_PER_AGENT = 8
 # Tuned after phase 6: the Desktop agent gets a 9th tool, the browser; after phase 9 the System agent
 # gets a 9th, `security` (Phagos, the antivirus), and a 10th, `hardware` (AIRUX Drivers); the Assistant
-# agent gets a 9th, `phone` (AIROX Connect).
-TOOL_CAP = {"desktop": 9, "system": 10, "assistant": 9}
+# agent gets a 9th, `phone` (AIROX Connect). Phase 10 (AIRA for Windows' skills) adds one combined tool per
+# subject: Desktop `window` and `in_app`; System `controls`, `programs` and `software`.
+TOOL_CAP = {"desktop": 11, "system": 13, "assistant": 9}
 
 
 def tool_cap(agent: str) -> int:

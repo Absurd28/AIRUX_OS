@@ -21,71 +21,9 @@ import time
 from pathlib import Path
 
 from aira.tools.base import Registry, Risk, S, Tool, ToolError
+from aira.tools.levels import media, power
 
 CALLER = "connect"
-MEDIA = {"play_pause": ["playerctl", "play-pause"], "next": ["playerctl", "next"],
-         "previous": ["playerctl", "previous"], "stop": ["playerctl", "stop"]}
-
-
-def volume() -> dict:
-    r = subprocess.run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], capture_output=True, text=True, timeout=5)
-    m = re.search(r"Volume:\s*([0-9.]+)", r.stdout)
-    if not m:
-        raise ToolError("the sound system did not answer (wpctl)")
-    return {"volume": round(float(m.group(1)) * 100), "muted": "MUTED" in r.stdout}
-
-
-def media(action: str, level: int | None = None) -> dict:
-    if action in MEDIA:
-        if not shutil.which("playerctl"):
-            raise ToolError("playerctl is not installed")
-        r = subprocess.run(MEDIA[action], capture_output=True, text=True, timeout=5)
-        if r.returncode != 0:
-            raise ToolError((r.stderr or r.stdout).strip() or "no music or video player is running")
-        time.sleep(0.2)
-        st = subprocess.run(["playerctl", "metadata", "--format", "{{status}}|{{artist}}|{{title}}"],
-                            capture_output=True, text=True, timeout=5).stdout.strip().split("|")
-        return {"status": st[0] if st else "", "artist": st[1] if len(st) > 1 else "",
-                "title": st[2] if len(st) > 2 else "", "verified": True}
-    before = volume()
-    sink = "@DEFAULT_AUDIO_SINK@"
-    if action not in ("volume_up", "volume_down", "mute", "set_volume"):
-        raise ToolError(f"unknown media action {action}")
-    if action == "mute":
-        subprocess.run(["wpctl", "set-mute", sink, "toggle"], capture_output=True, timeout=5)
-        after = volume()
-    else:
-        # absolute targets: a relative 5 % step can be rounded back to the same value by a hardware mixer,
-        # so step further (10 %, 15 %) until the read-back moves
-        steps = [max(0, min(100, level or 0))] if action == "set_volume" else [
-            before["volume"] + (d if action == "volume_up" else -d) for d in (5, 10, 15)]
-        for target in steps:
-            target = max(0, min(100, target))
-            subprocess.run(["wpctl", "set-volume", "-l", "1.0", sink, f"{target / 100:.2f}"], capture_output=True, timeout=5)
-            after = volume()
-            if action == "set_volume" or after["volume"] != before["volume"] or target in (0, 100):
-                break
-    want_ok = {"volume_up": after["volume"] >= before["volume"], "volume_down": after["volume"] <= before["volume"],
-               "mute": after["muted"] != before["muted"],
-               "set_volume": abs(after["volume"] - max(0, min(100, level or 0))) <= 1}[action]
-    return {**after, "verified": want_ok}
-
-
-def power(action: str) -> dict:
-    cmd = {"lock": ["loginctl", "lock-session"], "sleep": ["systemctl", "suspend"],
-           "restart": ["systemctl", "reboot"], "shutdown": ["systemctl", "poweroff"]}.get(action)
-    if cmd is None:
-        raise ToolError(f"unknown power action {action}")
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
-    if r.returncode != 0:
-        raise ToolError((r.stderr or r.stdout).strip()[-300:] or f"{action} failed")
-    if action == "lock":
-        time.sleep(1)
-        s = subprocess.run(["loginctl", "show-session", os.environ.get("XDG_SESSION_ID", "auto"), "-p", "LockedHint",
-                            "--value"], capture_output=True, text=True, timeout=5).stdout.strip()
-        return {"action": action, "verified": s == "yes", "detail": "the PC is locked" if s == "yes" else
-                "the lock was asked for, but the session does not report locked"}
-    return {"action": action, "verified": True, "detail": f"{action} started"}
 
 
 def screenshot(out_dir: Path) -> dict:

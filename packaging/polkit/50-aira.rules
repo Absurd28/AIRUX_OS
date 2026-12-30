@@ -1,7 +1,8 @@
 // AIRUX: AIRA's root actions.
 // AIRA's permission broker asks the user before every one of these (enforced in code), so polkit
 // does not ask for a password again -- but only for members of the "aira" group, only in an
-// active local session, and only for starting/stopping/restarting units and installing packages.
+// active local session, and only for starting/stopping/restarting units and installing,
+// updating and removing packages.
 // Known 0.1 limit: any program the user runs could use the same permission.
 polkit.addRule(function (action, subject) {
     if (!subject.local || !subject.active || !subject.isInGroup("aira")) {
@@ -13,7 +14,9 @@ polkit.addRule(function (action, subject) {
             return polkit.Result.YES;
         }
     }
-    if (action.id == "org.freedesktop.packagekit.package-install") {
+    if (action.id == "org.freedesktop.packagekit.package-install" ||
+        action.id == "org.freedesktop.packagekit.package-remove" ||
+        action.id == "org.freedesktop.packagekit.system-update") {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;
