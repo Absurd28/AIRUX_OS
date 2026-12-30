@@ -188,7 +188,10 @@ SPOKEN_TOOL = {"delete_path": "deleting that", "write_file": "writing that file"
                "python_env": "installing into that environment", "arxiv_search": "searching arXiv",
                "look_up": "looking that up", "research_report": "that research", "read_page": "reading that page", "save_report": "saving the report", "fetch_page": "opening that page", "browser": "using the browser",
                "forget": "forgetting that", "document": "changing that file", "schedule": "changing your schedule",
-               "ideas": "changing that idea", "fix_spelling": "correcting that name", "backup_memory": "copying my memory"}
+               "ideas": "changing that idea", "fix_spelling": "correcting that name", "backup_memory": "copying my memory",
+               "claude_code": "starting Claude", "claude_does": "letting Claude do that", "project": "that in your project", "editor": "that in your editor",
+               "music": "the music", "window": "that window", "in_app": "that in the app", "controls": "that", "programs": "that program", "software": "changing your software",
+               "security": "that in Phagos", "hardware": "fixing that part", "phone": "sending that to your phone", "clipboard": "changing the clipboard", "jupyter": "running that notebook"}
 
 
 def _say_tool(tool: str) -> str:

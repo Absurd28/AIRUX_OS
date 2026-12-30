@@ -115,9 +115,9 @@ class Transcriber:
     def transcribe(self, wav: Path) -> str:
         return normalise_transcript(self._ask(wav.read_bytes(), VOCABULARY))
 
-    def raw(self, pcm: bytes) -> str:
-        """whisper's own words for a piece of 16 kHz sound, from memory. Without the hint: with it, it writes "AIRA" for any noise."""
-        return self._ask(as_wav(pcm), "")
+    def raw(self, pcm: bytes, hint: str = "") -> str:
+        """whisper's own words for a piece of 16 kHz sound, from memory. Without VOCABULARY: with it, it writes "AIRA" for any noise."""
+        return self._ask(as_wav(pcm), hint)
 
     def _ask(self, wav: bytes, hint: str) -> str:
         boundary = uuid.uuid4().hex

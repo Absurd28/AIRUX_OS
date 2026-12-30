@@ -10,6 +10,10 @@
 | kokoro-onnx model export (kokoro-v1.0.onnx, voices-v1.0.bin) | ONNX build of Kokoro | MIT | https://github.com/thewh1teagle/kokoro-onnx |
 | whisper.cpp models (ggml-base.en, ggml-small.en) | Speech to text | MIT | https://huggingface.co/ggerganov/whisper.cpp |
 
+| silero-vad (silero_vad_16k_op15.onnx) | Hears when somebody speaks | MIT | https://github.com/snakers4/silero-vad |
+| openWakeWord feature models (melspectrogram.onnx, embedding_model.onnx) | Sound features for "Hey AIRA" | Apache-2.0 | https://github.com/dscripka/openWakeWord |
+| AIRA's own detector (aira/data/wake_aira.npz) | Hears "Hey AIRA" | MIT, like the rest of AIRUX | this repository (scripts/train_wake.py); trained on Kokoro's computer voices only, no recording of a person |
+
 ### Shipped voices
 
 | Voice | Engine | Use | Licence |
@@ -42,6 +46,11 @@ Not shipped: en_US-amy (dataset licence only given as "See URL"). No voice is cl
 Note for packaging (phase 8): eSpeak NG and phonemizer are GPL-3.0 and are imported in-process by
 kokoro-onnx. Before redistribution, decide AIRA's own licence with that in mind or isolate speech
 synthesis in a separate process as is done for Piper.
+
+### Used only if you have them
+
+AIRA can work with these if you install them; none of them is part of AIRUX or its ISO: Claude Code (Anthropic), Visual Studio Code
+(Microsoft), Antigravity and Android Studio (Google), Spotify. Each has its own terms. Tavily search is used only with your own key.
 
 ## Games (offline)
 

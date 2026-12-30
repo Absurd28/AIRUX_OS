@@ -104,8 +104,10 @@ def main() -> int:
         check("listener_other_name", not hands_free.panel_open())
         play(call)
         check("listener_opens", wait(hands_free.panel_open, 25), run("journalctl", "--user", "-u", listener, "-n", "5", "--no-pager", "-o", "cat"))
+        subprocess.run(["pkill", "-f", "aira.shell"], check=False)
+        again = wait(lambda: not hands_free.panel_open() and listening(), 30)             # the panel is gone: the listener waits for the next call
         hands_free.want(False)
-        check("listener_lets_go", wait(lambda: not listening(), 15) or hands_free.panel_open(), run("pactl", "list", "short", "source-outputs"))
+        check("listener_lets_go", again and wait(lambda: not listening(), 15), f"listened again: {again}")
     finally:
         hands_free.want(False)
         run("systemctl", "--user", "stop", listener)

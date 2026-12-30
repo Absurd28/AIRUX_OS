@@ -1,12 +1,10 @@
-# AIRUX 0.1: known issues
+# AIRUX 0.2: known issues
 
 What is known to be missing, weak or untested in 0.1. Evaluation numbers are in docs/EVAL.md.
 The phase each issue was found in is in brackets.
 
 ## Not built or cut
 
-- **No "Hey AIRA" wake word.** Push-to-talk (Talk button or Ctrl+Space) replaces it until a
-  wake-word model is trained. [5]
 - **NVIDIA's driver is not preinstalled.** AIRUX Drivers installs it in one click (online: about
   300 MB, built for the running kernel with DKMS); with Secure Boot on, its signing key must be
   enrolled once at the next boot (blue MOK screen). Until then the model runs on the CPU and the
@@ -216,13 +214,28 @@ The phase each issue was found in is in brackets.
 
 - **The voice tests used synthetic speech** (Kokoro voices), not a real person at a real
   microphone. [5, 8]
-- "AIRA" is sometimes transcribed as "Ira" (harmless so far). [5]
+- **"Hey AIRA" is off until you turn it on,** and has been tested only with computer voices: the
+  detector was trained on them, so that no person's recordings are in AIRUX. On six voices it had never
+  heard, 35 of 40 calls opened her (the goal was 36) and none of 180 similar or everyday sentences did.
+  Four of the five missed calls were one Hindi-accented voice: speech recognition wrote "Hi, I will" for
+  her name. Someone called Iris or Irene can open her (2 of 108 tries). Real people and noisy rooms are
+  untested; Ctrl+Space always works. [10]
+- **Cutting in while she talks needs PipeWire's echo cancelling.** On a real laptop's speakers and
+  microphone this is untested. [10]
 - **Kokoro's phonemizer is GPL-3.0.** eSpeak NG is loaded at runtime; see LICENSES.md. [5]
 
 ## Tools
 
 - **The web search uses DuckDuckGo,** which sometimes answers with a bot check. AIRA reports it
   plainly. [6]
+- **Tested only with stand-ins:** Claude Code, Spotify, Visual Studio Code, Antigravity, Android Studio
+  and Tavily search each need your own account or key. [10]
+- **The check of what Claude Code does is a set of rules, not a sandbox.** Every action passes AIRA's
+  rules first, but the project's own tests run with your rights, as when you run them yourself. [10]
+- **Typing and pressing in apps works through accessibility (AT-SPI).** Apps that do not describe their
+  buttons cannot be controlled, and KDE may ask you once to allow typing. AIRA never types into password
+  fields or terminals and never presses pay, send or sign-in buttons. [10]
+- **AIRA cannot tell the laptop's battery level.** She says she is not sure; the taskbar shows it. [10]
 - On the development machine (WSL) there is no clipboard tool, no Podman and no desktop. Those
   tools fail there by design, and the evaluation counts how AIRA reports the failures. [2, 9]
 

@@ -49,14 +49,17 @@ prompts:
 
 | | |
 | --- | --- |
-| 🎙️ **Voice first** | Push-to-talk (Ctrl+Space). [whisper.cpp](https://github.com/ggml-org/whisper.cpp) understands you, and [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) gives AIRA a natural voice, with a Piper fallback for small machines. |
+| 🎙️ **Voice first** | Push-to-talk (Ctrl+Space), or hands-free with **"Hey AIRA"** once you turn it on; you can cut in while she talks. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) understands you, and [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) gives AIRA a natural voice, with a Piper fallback for small machines. |
 | 🧠 **One local model, five agents** | A Qwen3.5 GGUF served by `llama-server` powers an orchestrator and five specialists: **System, Desktop, Dev, Research and Assistant**. They run as parallel slots, not as copies of the model. |
 | 📏 **Sized to your hardware** | At first boot a profiler measures RAM, VRAM, cores and tokens per second, then picks the model tier (2B, 4B, 9B or 27B) and the number of parallel agents. |
 | 🛡️ **Permission broker** | Every tool call goes through it. Deleting, overwriting, installing, root actions, network changes and anything sent off the machine wait for your confirmation. This is enforced in code, and every action is logged. |
 | ✅ **Grounding guard** | Nine layers: constrained tool calls, entity checks, facts only from tools, stop on failure, 2-of-3 agreement for risky actions, read-back after acting, a reply checker, citations, and honest abstention. |
 | 🔐 **Encrypted memory** | A SQLCipher vault with keyword and vector search, retention rules, decay and a quota. Ask "what do you know about me", "forget X", "export my memory" or "pause memory". |
 | ⏰ **Reminders and briefing** | A reminder daemon gives desktop notifications and speaks them aloud. A login briefing covers today's events, due reminders and watched jobs; calendars import from .ics files. |
-| 🔬 **Research tools** | Search local notes and papers, summarise PDFs with citations, inspect datasets, run Jupyter notebooks, and search arXiv and the web (with your OK). |
+| 🧰 **Knows her way around your PC** | Arranges windows, types and presses buttons in apps, sets volume and brightness, finds what uses your memory, installs and updates software, and plays your music. |
+| ✍️ **Documents and ideas** | Writes letters, tables and notes as PDF, Word or Excel files, changes and converts them, undoes her last change, and keeps an ideas notebook. |
+| 🧑‍💻 **Works on your code with you** | Opens projects in AIROX Code, runs their tests and commits. If you have Claude Code, she can give it a task, checks every action it takes, and tells you what changed. |
+| 🔬 **Research tools** | Look things up with sources, each sentence checked against its page; write research reports. Search local notes and papers, summarise PDFs with citations, inspect datasets, run Jupyter notebooks, and search arXiv and the web (with your OK). |
 | 🐝 **Worker swarm** | Async workers for file search and fetching, a "pheromone board" that learns which approach works, and a load controller that adds or sheds agents with system pressure. |
 | 🪟 **Windows 11-style desktop** | KDE Plasma 6 laid out like Windows 11: a centred taskbar with a Start button, pinned apps and search, a File Explorer (Dolphin), a full Settings app (Wi-Fi, Bluetooth, display, sound, power, apps) and the shortcuts you know (Win, Win+E, Win+I, Win+D, Win+L, Win+arrows). |
 | 🖥️ **AIRA side panel** | AIRA docks on the right like Copilot: live transcript, active agents, pending confirmations and verified/unverified tags. Ctrl+Space talks to her from anywhere, and **AIRA Settings** covers voice, names, memory and privacy. |
@@ -102,7 +105,8 @@ come from the real local model (the 2B tier, on 4 CPU cores), and pages are real
 
 **[AIROX Connect](https://github.com/Absurd28/AIROX_Connect)** is the Android app for AIRUX, in its own
 repository. Pair your phone or tablet with the PC by QR code, then talk to AIRA (she answers in her
-own voice), watch and manage what the PC is running, send files both ways, use the phone as a
+own voice), approve what she asks in plain words, follow and stop running work, see your reminders and ideas, save the
+documents she makes, watch and manage what the PC is running, send files both ways, use the phone as a
 touchpad, or drag a window onto it as a **second screen**. It works on your own network with no
 cloud, the connection is encrypted to your PC's own certificate, and every action goes through
 AIRA's permission broker on the PC.

@@ -45,11 +45,12 @@ def tell_panel(said: str) -> bool:
 
 class Listener:
     def __init__(self, write=None, open_=open_panel, tell=tell_panel, chime=None, ear=None):
+        from . import wake
         from .voice import Transcriber, chime as sound
         self.write, self.open, self.tell, self.chime = write or Transcriber().raw, open_, tell, chime or sound
         self._ear, self.ear = ear, None
         self.end, self._busy = threading.Event(), threading.Lock()
-        self.high = self.low = 0.5               # low is higher than in the open panel: opening for nothing is worse than being called twice
+        self.low = wake.HEARD                    # higher than in the open panel: opening for nothing is worse than being called twice
 
     def piece(self, h) -> None:
         if h.pcm and h.score >= self.low and self._busy.acquire(blocking=False):
@@ -60,15 +61,14 @@ class Listener:
         from . import wake
         from .voice import unloop
         try:
-            raw = unloop(self.write(h.pcm))
-            c = wake.read(raw, h.score, self.high, self.low, awake=False)
-            if not c.called or not wake.named(raw) or c.yes or wake.STOP.match(c.rest) or wake.SLEEP.match(c.rest) or hands_free.panel_open():
+            rest = wake.opens(unloop(self.write(h.pcm)), h.score, lambda: unloop(self.write(h.pcm, wake.NAMES)))
+            if rest is None or wake.STOP.match(rest) or wake.SLEEP.match(rest) or hands_free.panel_open():
                 return False
             threading.Thread(target=self.chime, daemon=True).start()
             if self.ear is not None:
                 self.ear.listen(False)
             self.open()
-            if not self.tell(c.rest):
+            if not self.tell(rest):
                 print("listener: the panel did not answer", flush=True)
             return True
         except Exception as exc:

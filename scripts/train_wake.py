@@ -145,7 +145,7 @@ def judge(P, G, at) -> np.ndarray:
 
 
 def main() -> None:
-    t0, clips = time.perf_counter(), sorted((WAKE / "train").glob("*.wav"))
+    t0, clips = time.perf_counter(), sorted([*(WAKE / "train").glob("*.wav"), *(WAKE / "mixed").glob("*.wav")])
     kind = lambda f: f.name.split("-")[0]
     voice = lambda f: f.name.split("-")[1]
     jobs = [(str(f), kind(f), 4 if voice(f) in TEST_VOICES else TIMES[kind(f)]) for f in clips if f.stat().st_size > 2000]
@@ -158,7 +158,8 @@ def main() -> None:
     test = [voice(Path(j[0])) in TEST_VOICES for j in jobs]
     print(f"{len(clips)} clips, features in {time.perf_counter() - t0:.0f} s", flush=True)
     F, ends, yes = windows([x for g, t in zip(got, test) if not t for x in g])
-    P, mean, std = train(F, ends, yes)
+    got3 = [train(F, ends, yes, seed=s) for s in range(3)]                # three networks from three beginnings; AIRA takes their average
+    P, mean, std = [np.stack([g[0][i] for g in got3]) for i in range(6)], got3[0][1], got3[0][2]
     OURS.parent.mkdir(exist_ok=True)
     np.savez(OURS, w1=P[0], b1=P[1], w2=P[2], b2=P[3], w3=P[4], b3=P[5], mean=mean, std=std, look=LOOK)
     print(f"trained in {time.perf_counter() - t0:.0f} s on {int(yes.sum())} windows with the name and {int((yes == 0).sum())} without")
@@ -167,7 +168,7 @@ def main() -> None:
     for j, g, t in zip(jobs, got, test):
         if t:
             for k, f, end in g:
-                s = judge(P, (f.astype("float32") - mean) / std, np.arange(LOOK - 1, len(f)))
+                s = np.mean([judge([p[i] for p in P], (f.astype("float32") - mean) / std, np.arange(LOOK - 1, len(f))) for i in range(3)], 0)
                 best[k].append(s[end - LOOK - 1:].max() if k == "yes" else s.max())
                 seconds += len(f) * 0.08 if k == "no" else 0
                 if (best[k][-1] < 0.5) == (k == "yes"):

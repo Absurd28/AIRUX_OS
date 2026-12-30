@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 
@@ -35,6 +36,9 @@ _THEN = re.compile(r"^\W*(?P<odd>[\w'-]+(?:\W+[\w'-]+){0,3}?)\W+(?P<rest>(?:open
 SURE = 0.9                           # what the detector must say when whisper wrote "Yes, I will" for "Yes, AIRA": this one approves things
 # Without the name in whisper's words the sound alone decides. "Yeah, right" and "Yes, I am" can reach 0.94.
 ODD = 0.97
+# What the detector must say to open the closed panel: whisper wrote her name; it wrote it only with the hint; it wrote a real name like hers.
+# Chosen on voices kept out of the training: 98 of 108 calls opened her, and none of 288 other sentences.
+HEARD, HINTED, ALIKE = 0.1, 0.2, 0.7
 YES_WORDS = re.compile(r"^(?:yes|yeah|yep)$", re.I)
 
 STOP = re.compile(r"^\W*(?:(?:no|ok(?:ay)?|please|hey)\W+)*(?:stop|wait|enough|quiet|silence|shut up|be quiet|hold on|one (?:moment|second)|that'?s enough|never ?mind)\b\W*"
@@ -57,11 +61,26 @@ def plain_name(text: str) -> bool:
     return bool(m and m["strong"] or _CALL_JOINED.match(text) or _END.match(text))
 
 
-def named(text: str) -> bool:
-    """What opens the panel while it is closed: the name in whisper's words, or "Hey Aila", a word like it right after a greeting. The detector
-    alone never does, however sure it is: everyday sound can reach 0.97 and more. Some calls then need repeating, but nothing opens by itself."""
-    m = _CALL.match(text)
-    return plain_name(text) or bool(m and m["weak"] and m["greet"] and not re.match(r"i\b|either", m["weak"], re.I))
+# whisper with this hint writes one of these names for hers, where it would write "Hi, I'm it" or "Okay, error" without it; other sentences stay what they are
+NAMES = "Aira, Iris, Aria, Arian, Ira, Siri, Sarah, Maya, Ryan."
+_LIKE_HERS = re.compile(r"^\W*(?:(?:and|oh|so)\W+)?(?:hey+|hay|hei|hi|he|ok(?:ay)?|it'?s okay|hello|wake up)\W+(?:aira|ayra|eira|ira|era|(?P<real>iris|aria|arian|irene))\b\W*(?P<rest>.*)$", re.I | re.S)
+
+
+def opens(raw: str, score: float, again: Callable[[], str]) -> str | None:
+    """While the panel is closed: what was said after her name, or None if she was not called. again: the same sound written with the hint NAMES.
+
+    Both witnesses are needed, and the detector alone never is enough, however sure it is: everyday sound can reach 0.97 and more. If whisper
+    wrote the name itself, the detector must only not object. If not, whisper must hear a greeting and a name like hers with the hint, and the
+    detector must be surer, most of all if that is a name people have: "Hey Iris" sounds almost the same."""
+    if STOP.match(raw) or SLEEP.match(raw):
+        return None
+    if plain_name(raw) and score >= HEARD:
+        c = read(raw, score, HEARD, HEARD, awake=False)
+        return c.rest if c.called and not c.yes else None
+    if score < HINTED or not (m := _LIKE_HERS.match(again())) or score < (ALIKE if m["real"] else HINTED):
+        return None
+    rest = m["rest"].strip()
+    return rest if not re.search(r"\w", rest) or REQUEST.match(rest) or HOME.match(rest) or rest.endswith("?") else None
 
 
 _FILL = re.compile(r"\b(?:hey+|hi|ok(?:ay)?|please|u+[mh]+|i'?m)\b", re.I)
@@ -155,7 +174,7 @@ class Features:
 
 
 class Detector:
-    """A small network over the last LOOK steps of features."""
+    """Three small networks over the last LOOK steps of features. The value is their average: what one gets wrong, the others often don't."""
 
     def __init__(self, file: Path = OURS):
         d = np.load(file)
@@ -171,11 +190,11 @@ class Detector:
 
     def judge(self, x: np.ndarray) -> np.ndarray:
         """(n, look, 96) -> n values from 0 to 1."""
-        w1, b1, w2, b2, w3, b3 = self.w
+        w1, b1, w2, b2, w3, b3 = self.w                                       # each: (networks, ...)
         h = ((x - self.mean) / self.std).reshape(len(x), -1)
-        h = np.maximum(h @ w1 + b1, 0)
-        h = np.maximum(h @ w2 + b2, 0)
-        return 1 / (1 + np.exp(-np.clip(h @ w3 + b3, -30, 30)))[:, 0]
+        h = np.maximum(h @ w1 + b1[:, None], 0)
+        h = np.maximum(h @ w2 + b2[:, None], 0)
+        return (1 / (1 + np.exp(-np.clip(h @ w3 + b3[:, None], -30, 30)))).mean(0)[:, 0]
 
     def feed(self, x: np.ndarray) -> float:
         self._last = np.concatenate([self._last[1:], self.features.feed(x)[None]])

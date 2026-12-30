@@ -71,8 +71,8 @@ sys.exit(bad)
 
 # Example names in code, prompts, tests and fixtures are made up; the author belongs in the licence, the
 # package metadata and the README, not in what AIRA says or learns from.
-step "No personal names in the code"
-if git grep -nIi 'aryan' -- aira connect drivers games neox phagos taskmgr tests airox-code ':!*.md' ':!*/copyright' ':!*.desktop'; then
+step "No personal names in the code"        # "Haryanvi" is a language
+if git grep -nIiE '(^|[^h])aryan' -- aira connect drivers games neox phagos taskmgr tests airox-code ':!*.md' ':!*/copyright' ':!*.desktop'; then
     bad "a personal name is in the code above (use a made-up one)"
 else
     echo "ok"

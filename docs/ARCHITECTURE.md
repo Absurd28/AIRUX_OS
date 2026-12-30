@@ -54,16 +54,19 @@ flowchart LR
 
 - **Orchestrator:** turns one command into tasks and assigns them to sub-agents. It never answers
   free-text questions itself; it routes them, asks, or says they're unsupported.
-- **Five sub-agents** share the same model. Each has its own system prompt and at most 8 tools; the
-  Desktop agent has a 9th, the browser.
+- **Clear requests are read by code first** (`aira/steps.py`, `aira/coding.py`): "turn the volume up", "remind me at 6",
+  "play some jazz" need no model to choose a tool. What code reads goes through the same guard, broker and read-back as
+  what the model chooses.
+- **Five sub-agents** share the same model. Each has its own system prompt and sees at most 8 to 13 tools; tools that
+  only code can choose are not shown to the model.
 
   | Agent | Covers |
   | --- | --- |
-  | System | settings, power, network, services, packages, GPU and disk health |
-  | Desktop | files, apps, windows, clipboard, screenshots, the browser |
-  | Dev | git, terminals, builds, tests, containers, Python environments, watched jobs |
-  | Research | local papers and notes, Jupyter, datasets, web and arXiv search |
-  | Assistant | memory vault, calendar, reminders, briefing |
+  | System | settings, sound, brightness, power, network, services, programs, software, GPU and disk health |
+  | Desktop | files, documents and undo, apps, windows, typing and pressing in apps, music, clipboard, screenshots, the browser |
+  | Dev | git, terminals, projects, builds, tests, containers, Python environments, editors, Claude Code if you have it |
+  | Research | web look-ups and reports with sources, summaries, local papers and notes, Jupyter, datasets, arXiv |
+  | Assistant | memory vault, ideas, calendar, reminders, briefing, watched downloads and programs |
 
 - **Agents are parallel `llama-server` slots,** not extra copies of the model:
 
@@ -78,6 +81,24 @@ flowchart LR
 - **Routines:** AIRA can turn a repeated task into a script with a trigger (a time, a file change,
   a finished job). She shows the script, and installs it as a systemd user timer or service only
   after the user approves.
+
+## Hands-free listening
+
+Off until the user turns it on in AIRA's settings. A small listener (`aira-listener.service`) waits while AIRA's panel is closed.
+Everything stays on this machine, and no sound is kept.
+
+- **Two witnesses:** a small detector, trained on computer voices only, hears the sound of "Hey AIRA"; whisper then writes the words. The
+  panel opens only if both agree.
+- **While the panel is open,** AIRA hears you through an echo-free microphone (PipeWire), so you can cut in while she talks. After an
+  answer she listens a few seconds without her name. Music gets quieter while you talk.
+- **"Yes, AIRA"** is enough only for small things, such as closing a window. Everything else that needs a yes needs it on the screen or phone.
+
+## Claude Code
+
+If the user has installed Claude Code, AIRA can hand it a task in one of their projects. She shows the task and asks first. A hook runs
+before each of its actions: reading and changing files of the project is free; passwords, keys, other folders, `git push` and administrator
+commands are refused; anything else asks the user. She then runs the project's tests herself and reports what changed. Nothing is committed
+or pushed.
 
 ## Permission broker
 
@@ -320,6 +341,9 @@ Android app ──TLS 1.3, PC certificate pinned from the QR code, device token�
   touchpad, keyboard and media keys (MPRIS, PipeWire volume), screen glance (Spectacle), lock,
   sleep and Wake-on-LAN, desktop notifications mirrored to the phone, and AIRA's `phone` tool
   (Assistant agent: send a file, ring the phone, its battery).
+- **AIRA's newer skills on the phone:** questions in plain words (installing, deleting, commands and Claude Code need the phone's
+  screen lock), running work with Stop, reminders and ideas, new documents to save, sources to open, and "What can I ask?". The app asks
+  `/v1/info` what the PC can do, so an older app or an older AIRUX keeps working.
 
 ## Image
 

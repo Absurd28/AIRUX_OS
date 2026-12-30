@@ -339,7 +339,8 @@ def test_the_listener_only_opens_her(monkeypatch, tmp_path):
     from aira import listener as li
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     opened, told = [], []
-    x = li.Listener(lambda pcm: x.text, lambda: opened.append(1), lambda s: told.append(s) or True, lambda: None)
+    x = li.Listener(lambda pcm, hint="": x.hinted if hint else x.text, lambda: opened.append(1), lambda s: told.append(s) or True, lambda: None)
+    x.hinted = "mumble"
     for text, score, want in (("Wake up, Ira. I am home.", 0.8, ["I am home."]), ("Hey Ira.", 0.8, [""]), ("Hey Siri.", 0.3, []), ("mumble", 1.0, []), ("Yes, Ira.", 0.9, []), ("Hey Ira, stop.", 0.9, []),
                               ("Hey Ira, go to sleep.", 0.9, [])):
         opened.clear()
@@ -348,6 +349,17 @@ def test_the_listener_only_opens_her(monkeypatch, tmp_path):
         x._busy.acquire()
         x.check(Heard(LOUD, 0.0, 1.0, score))
         assert told == want and len(opened) == len(want), text
+
+
+@pytest.mark.parametrize("raw, hinted, score, rest", [
+    ("Hi, I'm it!", "Hi, Ira.", 0.99, ""), ("Okay, error.", "Okay, era.", 0.99, ""), ("Hey Iris.", "Hey, Iris.", 0.99, ""),       # her name, badly written; the detector is sure
+    ("Hey Iris.", "Hey, Iris.", 0.6, None), ("Hi, I'm it!", "Hi, Ira.", 0.15, None),                                                    # it is not sure
+    ("Okay, I will.", "Okay, I will.", 1.0, None), ("TV noise", "Aria.", 1.0, None),                                                   # sure, but nobody greeted a name
+    ("Hey Aerith open the browser", "Hey, Ira, open the browser.", 0.99, "open the browser."), ("Hello Aria Khan speaking", "Hello, Ira Khan speaking.", 1.0, None),
+    ("Hey Ira.", "", 0.05, None), ("Hey Ira.", "", 0.2, "")])
+def test_what_opens_her(raw, hinted, score, rest):
+    from aira import wake
+    assert wake.opens(raw, score, lambda: hinted) == rest
 
 
 def test_the_listener_listens_only_if_it_was_turned_on_and_no_panel_is_open(monkeypatch, tmp_path):
