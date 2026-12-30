@@ -146,6 +146,7 @@ class Shell:
         self.work = {"event": "work", "text": ""}      # what runs in the background now
         self.history: list[dict] = []
         self.busy = threading.Lock()
+        self.telling = False                           # she is only saying something of her own (announce)
         self.httpd: ThreadingHTTPServer | None = None
 
     # ---- events
@@ -302,7 +303,7 @@ class Shell:
 
     def said(self, text: str) -> None:
         """A request that was heard without the talk key."""
-        if self.busy.locked():
+        if self.occupied():
             threading.Thread(target=self.say, args=(BUSY,), daemon=True).start()
             return
         self._voice_turn(lambda shown: self.voice.handle_text(text, shown))
@@ -355,9 +356,21 @@ class Shell:
         def aloud() -> None:
             from ..voice import spoken_text
             with self.busy:
-                if not self.closing.is_set():
+                if self.closing.is_set():
+                    return
+                self.telling = True
+                try:
                     self.speaker.say(spoken_text(text))
+                finally:
+                    self.telling = False
         threading.Thread(target=aloud, daemon=True).start()
+
+    def occupied(self) -> bool:
+        """She is on another request. News of her own is no reason to turn the user away: she stops saying it, and it stays on the page."""
+        if self.telling:
+            self.speaker.interrupt()
+            return False
+        return self.busy.locked()
 
     def stop_work(self) -> bool:
         code = getattr(getattr(self.orch, "registry", None), "code", None)
@@ -550,7 +563,7 @@ class Shell:
                     text = str(body.get("text", "")).strip()
                     if not text:
                         return self._send(400, b'{"error":"empty"}')
-                    if shell.busy.locked():
+                    if shell.occupied():
                         return self._send(409, b'{"error":"busy"}')
                     via = body.get("via") if body.get("via") in ("typed", "phone", "neox") else "typed"
                     shell.run_text(text, via)
@@ -565,7 +578,7 @@ class Shell:
                         return self._send(400, b'{"error":"bad path"}')
                     if allowed is None or wav.parent != allowed or not wav.name.endswith(".wav") or not wav.is_file():
                         return self._send(400, b'{"error":"not an AIROX Connect recording"}')
-                    if shell.busy.locked():
+                    if shell.occupied():
                         return self._send(409, b'{"error":"busy"}')
                     shell.run_audio(wav, quiet=bool(body.get("quiet")), via="phone (voice)")
                     return self._send(202, b'{"ok":true}')

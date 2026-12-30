@@ -149,6 +149,43 @@ def test_confirmation_is_asked_in_the_shell_and_denied(running, home):
     assert executed == [] and (home / "report.txt").exists()
 
 
+class SlowSpeaker:
+    """Speaks until it is interrupted."""
+    speaking, saying, ended = False, "", 0.0
+
+    def __init__(self):
+        self.said, self.quiet, self.began = [], threading.Event(), threading.Event()
+
+    def say(self, text):
+        self.said.append(text)
+        self.began.set()
+        return {"spoken": not self.quiet.wait(10)}
+
+    def interrupt(self):
+        self.quiet.set()
+
+    def pause(self): ...
+    def resume(self): ...
+
+
+def test_a_request_cuts_her_own_news_short(running, home):
+    """Seen on the phone: right after Stop, the next request was refused while she said that Claude had stopped."""
+    sh, _, _ = running([route("desktop", "read"), call("read_file", path="~/report.txt"), reply("It says draft.")])
+    speaker = SlowSpeaker()
+    sh.voice = type("V", (), {"speaker": speaker})()
+    q = sh.subscribe()
+    sh.announce("I stopped Claude on LampShop.")
+    assert speaker.began.wait(5) and sh.busy.locked()
+    assert post(sh.port, "/command", {"text": "Read ~/report.txt", "via": "phone"}, sh.token)[0] == 202
+    assert speaker.quiet.is_set() and wait_for(q, "you")["text"] == "Read ~/report.txt"
+    wait_for(q, "idle")
+    sh.busy.acquire()                               # another request is still a reason to say no
+    try:
+        assert post(sh.port, "/command", {"text": "Read it again"}, sh.token)[0] == 409
+    finally:
+        sh.busy.release()
+
+
 def test_unanswered_confirmation_is_denied(running, home):
     script = [route("desktop", "delete report"), call("delete_path", path="~/report.txt"),
               call("delete_path", path="~/report.txt"), call("delete_path", path="~/report.txt"), reply("x")]
