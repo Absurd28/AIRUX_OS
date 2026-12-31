@@ -248,6 +248,11 @@ The phase each issue was found in is in brackets.
 
 ## Task Manager and AIROX Connect
 
+- **"Share the app" on the 0.2 ISO hands out an earlier build of the phone app.** It is test-signed,
+  the keyboard covers its message box on Android 15 and later, and its code scanner closes the app
+  when the camera is missing or busy. Download 0.2.0 from
+  [the app's releases](https://github.com/Absurd28/AIROX_Connect/releases/latest) instead. Android
+  can't update the test-signed copy to it: uninstall that one first, then pair again. [10]
 - **Same network only.** AIROX Connect refuses connections from anything but private,
   link-local and loopback addresses. Reaching the PC from other networks (planned: a Tor onion
   service, no account or port forwarding) is not built yet.

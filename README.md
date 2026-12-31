@@ -224,9 +224,12 @@ The phone app is **AIROX Connect**: source, screenshots and build steps are at
 **[github.com/Absurd28/AIROX_Connect](https://github.com/Absurd28/AIROX_Connect)**.
 
 1. On the PC, open **AIROX Connect** from the Start menu and turn on **Allow phone connections**.
-2. Get the app (Android 10 or newer), either way:
+2. Get the app (Android 10 or newer), any of these ways:
+   - download the signed APK from its
+     [releases](https://github.com/Absurd28/AIROX_Connect/releases/latest) on the phone (best);
    - click **Share the app** and scan the code with the phone's camera, or copy
-     `/usr/share/airox-connect/airox-connect.apk` to the phone;
+     `/usr/share/airox-connect/airox-connect.apk` to the phone. On AIRUX 0.2 that copy is an
+     earlier, test-signed build ([known issues](KNOWN_ISSUES.md#task-manager-and-airox-connect));
    - or build it from the [AIROX Connect repository](https://github.com/Absurd28/AIROX_Connect)
      (`./gradlew assembleDebug`).
 
