@@ -209,12 +209,23 @@ OPEN_APP = re.compile(START + r"(?:open|launch|start(?: up)?|run|bring up)\s+(?:
                       + r"|(?P<do>minimi[sz]e|maximi[sz]e)\s+(?:it|that|(?:the|its) window)|make it (?P<full>full ?screen|fill the screen)))?" + END, re.I)
 
 
+OPEN_BESIDE = re.compile(START + r"(?:open|launch|start(?: up)?|run|bring up)\s+(?:up\s+)?(?P<app>\w[\w .+&-]{0,40}?)\s+" + _SIDE.format("one") + r"\W+(?:and|with)\s+(?:(?:open|put)\s+)?(?P<app2>\w[\w .+&-]{0,40}?)\s+"
+                         + _SIDE.format("two") + END, re.I)
+
+
 def opens(command: str, now: dt.datetime) -> Read | None:
     """"Open Dolphin", "open the file manager and put it on the left": only for what is installed here. Everything else that can be
     opened (a file, a page, a project) goes on to the others, and so does the browser, which has a tool of its own."""
-    if not (m := OPEN_APP.match(command)) or re.search(r"\b(?:browser|neox)\b", command, re.I):
-        return None
     from .tools.desktop import find_app
+    if re.search(r"\b(?:browser|neox)\b", command, re.I):
+        return None
+    if m := OPEN_BESIDE.match(command):
+        two = [(find_app(m[a]), m[s].lower()) for a, s in (("app", "one"), ("app2", "two"))]
+        if None in (two[0][0], two[1][0]) or two[0][0] == two[1][0] or two[0][1] == two[1][1]:
+            return None
+        return Read(tuple(c for a, side in two for c in (("desktop", "open_app", {"name": a.name}), ("desktop", "window", {"action": side, "app": a.name}))), why="read by code")
+    if not (m := OPEN_APP.match(command)):
+        return None
     whole = find_app(m["app"])                          # "Search and Replace" is one app, "Kate and Dolphin" are two
     apps = [whole] if whole else [find_app(x) for x in re.split(r"\s+and\s+", m["app"], flags=re.I)]
     if None in apps or len(apps) > 3 or m["again"] and find_app(m["again"]) != apps[-1]:

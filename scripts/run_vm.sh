@@ -15,7 +15,7 @@
 #   AIRUX_ISO, AIRUX_VM (folder for the disk and the log)
 set -euo pipefail
 WORK=${AIRUX_WORK:-/srv/airux-work}
-ISO=${AIRUX_ISO:-$WORK/build/iso/airux-0.2-amd64.hybrid.iso}
+ISO=${AIRUX_ISO:-$WORK/build/iso/airux-0.2.1-amd64.hybrid.iso}
 VM=${AIRUX_VM:-$WORK/myvm}
 MEM=${AIRUX_VM_MEM:-5120}
 CPUS=${AIRUX_VM_CPUS:-6}

@@ -14,6 +14,7 @@ from __future__ import annotations
 import array
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -30,7 +31,7 @@ import qemu_ctl as vm  # noqa: E402
 
 WORK = Path(os.environ.get("AIRUX_WORK", "/srv/airux-work"))
 D = WORK / "build" / "vm"
-ISO = Path(os.environ.get("AIRUX_ISO") or WORK / "build" / "iso" / "airux-0.2-amd64.hybrid.iso")
+ISO = Path(os.environ.get("AIRUX_ISO") or WORK / "build" / "iso" / "airux-0.2.1-amd64.hybrid.iso")
 DISK = Path(os.environ.get("AIRUX_DISK") or D / "airux.qcow2")
 _VM_ACCOUNT = REPO / "tests" / "phase8_vm.toml"   # git-ignored; see phase8_vm.example.toml
 ACCOUNT = tomllib.loads((_VM_ACCOUNT if _VM_ACCOUNT.exists() else _VM_ACCOUNT.with_name("phase8_vm.example.toml"))
@@ -84,6 +85,23 @@ def common_checks(label: str) -> dict:
     return {"ok": ok, **r}
 
 
+def first_login(user: str) -> bool:
+    """AIRA's panel, reminders and briefing start together at the first login; in 0.2 they could crash one another."""
+    uid = sh(f"id -u {user}")["out"].strip()
+    env = f"XDG_RUNTIME_DIR=/run/user/{uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus"
+    state = ""
+    for _ in range(30):
+        state = sh(f"curl -s -m 3 -o /dev/null -w 'panel %{{http_code}} ' http://127.0.0.1:8765/; runuser -u {user} -- env {env} systemctl --user is-active aira-reminderd; "
+                   f"runuser -u {user} -- env {env} systemctl --user --failed --no-legend --plain 'aira*' 'app-aira*'; "
+                   f"runuser -u {user} -- env {env} journalctl --user -b --no-pager -o cat | grep -m1 'FileExistsError'")["out"].strip()
+        if re.fullmatch(r"panel [24]\d\d active", " ".join(state.split())):
+            break
+        time.sleep(5)
+    ok = bool(re.fullmatch(r"panel [24]\d\d active", " ".join(state.split())))
+    print(f"first login: {'ok' if ok else 'FAILED'}: {' '.join(state.split())[:300]}")
+    return ok
+
+
 def stage_live() -> int:
     if not ISO.exists():
         print(f"no ISO at {ISO}")
@@ -104,7 +122,7 @@ def stage_live() -> int:
     vm.shot(D, D / "live-desktop.png")
     session = sh("loginctl list-sessions --no-legend | grep -w airux")["out"].strip()
     print(f"live session: {session or '(none)'}")
-    ok = r["ok"] and "aira" in r["user"] and bool(session)
+    ok = first_login("airux") and r["ok"] and "aira" in r["user"] and bool(session)
     print("PASS (live)" if ok else "FAIL (live)")
     return 0 if ok else 1
 
@@ -217,6 +235,7 @@ def stage_installed() -> int:
             break
         time.sleep(5)
     print(f"audio sinks: {r['sinks'] or '(none)'}")
+    panel = first_login(user)
     # the spoken command, synthesized on the host with a voice that is not AIRA's
     from kokoro_onnx import Kokoro
     import numpy as np
@@ -257,9 +276,9 @@ def stage_installed() -> int:
     replied = "AIRA:" in out["out"] and "you:" in out["out"]
     spoke = secs > 1.0 and any(w in heard.lower() for w in ("free", "space", "home", "gib", "gigabyte"))
     replied = replied and "not spoken aloud" not in out["out"]
-    ok = r["ok"] and str(r["user"]).find("aira") >= 0 and "alsa_output" in r["sinks"] and replied and spoke
+    ok = panel and r["ok"] and str(r["user"]).find("aira") >= 0 and "alsa_output" in r["sinks"] and replied and spoke
     print("=== phase 8:", "PASS" if ok else "FAIL",
-          {"installed_system": r["ok"], "audio_sink": "alsa_output" in r["sinks"], "user_in_aira_group": "aira" in r["user"], "aira_replied": replied,
+          {"installed_system": r["ok"], "first_login": panel, "audio_sink": "alsa_output" in r["sinks"], "user_in_aira_group": "aira" in r["user"], "aira_replied": replied,
            "aira_spoke": spoke})
     return 0 if ok else 1
 

@@ -145,13 +145,13 @@ The model tier is picked automatically from total memory (RAM plus VRAM):
 
 ## 📦 Installation guide
 
-> **Download AIRUX 0.2** from [SourceForge](https://sourceforge.net/projects/airux/files/0.2/)
-> (4.69 GB; GitHub limits release files to 2 GB). Or build it yourself with
+> **Download AIRUX** from [SourceForge](https://sourceforge.net/projects/airux/files/) (the newest version's folder)
+> (4.7 GB; GitHub limits release files to 2 GB). Or build it yourself with
 > [Build from source](#%EF%B8%8F-build-from-source).
 
 ### Step 1: Check the ISO
 
-Download `airux-0.2-amd64.hybrid.iso` and `SHA256SUMS` into the same folder (a build writes both),
+Download `airux-<version>-amd64.hybrid.iso` and `SHA256SUMS` into the same folder (a build writes both),
 then check that they match.
 
 ```bash
@@ -159,7 +159,7 @@ sha256sum -c SHA256SUMS            # Linux
 ```
 
 ```powershell
-Get-FileHash .\airux-0.2-amd64.hybrid.iso -Algorithm SHA256   # Windows
+Get-FileHash .\airux-*-amd64.hybrid.iso -Algorithm SHA256   # Windows
 ```
 
 ### Step 2: Write it to a USB stick (8 GB or larger; it will be erased)
@@ -171,7 +171,7 @@ Get-FileHash .\airux-0.2-amd64.hybrid.iso -Algorithm SHA256   # Windows
 - **Linux:** find the stick with `lsblk`, then run (double-check `/dev/sdX`):
 
   ```bash
-  sudo dd if=airux-0.2-amd64.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
+  sudo dd if=airux-<version>-amd64.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
   ```
 
 ### Step 3: Boot from the stick
@@ -228,7 +228,7 @@ The phone app is **AIROX Connect**: source, screenshots and build steps are at
    - download the signed APK from its
      [releases](https://github.com/Absurd28/AIROX_Connect/releases/latest) on the phone (best);
    - click **Share the app** and scan the code with the phone's camera, or copy
-     `/usr/share/airox-connect/airox-connect.apk` to the phone. On AIRUX 0.2 that copy is an
+     `/usr/share/airox-connect/airox-connect.apk` to the phone. On AIRUX 0.2 (not 0.2.1) that copy is an
      earlier, test-signed build ([known issues](KNOWN_ISSUES.md#task-manager-and-airox-connect));
    - or build it from the [AIROX Connect repository](https://github.com/Absurd28/AIROX_Connect)
      (`./gradlew assembleDebug`).
@@ -293,7 +293,7 @@ python3 scripts/fetch_models.py --only qwen3.5-2b     # or just what you need
 ```bash
 python3 -m venv /srv/airux-work/venv
 /srv/airux-work/venv/bin/pip install -r requirements.lock -r requirements-dev.lock
-/srv/airux-work/venv/bin/python -m pytest -q tests/unit        # 1527 tests
+/srv/airux-work/venv/bin/python -m pytest -q tests/unit        # 1532 tests
 scripts/ci_lint.sh        # line endings, shellcheck, Python/JSON/TOML, launchers (as CI runs them)
 ```
 
@@ -301,7 +301,7 @@ scripts/ci_lint.sh        # line endings, shellcheck, Python/JSON/TOML, launcher
 
 ```bash
 sudo bash scripts/build_deb.sh      # -> /srv/airux-work/build/deb/*.deb
-sudo bash scripts/build_iso.sh      # -> /srv/airux-work/build/iso/airux-0.2-amd64.hybrid.iso
+sudo bash scripts/build_iso.sh      # -> /srv/airux-work/build/iso/airux-0.2.1-amd64.hybrid.iso
 ```
 
 **7. Try it in a window, or test the image in QEMU (optional)**
@@ -448,5 +448,5 @@ AIRUX's own code is released under the **[MIT License](LICENSE)**. Bundled third
 in **[LICENSES.md](LICENSES.md)**.
 
 <div align="center">
-<sub>Built by <a href="https://github.com/Absurd28">Aryan Mitra</a> · AIRUX 0.2</sub>
+<sub>Built by <a href="https://github.com/Absurd28">Aryan Mitra</a> · AIRUX 0.2.1</sub>
 </div>

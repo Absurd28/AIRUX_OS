@@ -256,6 +256,7 @@ OPEN = lambda *names: [("open_app", {"name": n}) for n in names]
     ("Open Dolphin and put it on the left", [*OPEN("Dolphin"), ("window", {"action": "left", "app": "Dolphin"})]),
     ("open the file manager on the right side of the screen", [*OPEN("Dolphin"), ("window", {"action": "right", "app": "Dolphin"})]),
     ("Open Kate, then maximize it", [*OPEN("Kate"), ("window", {"action": "maximize", "app": "Kate"})]),
+    ("Open Dolphin on the left and Kate on the right", [*OPEN("Dolphin"), ("window", {"action": "left", "app": "Dolphin"}), *OPEN("Kate"), ("window", {"action": "right", "app": "Kate"})]),
     ("Open Kate and move Kate to the right half", [*OPEN("Kate"), ("window", {"action": "right", "app": "Kate"})]),
 ])
 def test_apps_that_are_installed_are_opened(apps, command, calls):
@@ -265,7 +266,7 @@ def test_apps_that_are_installed_are_opened(apps, command, calls):
 
 @pytest.mark.parametrize("command", [
     "Open Photoshop", "open the document viewer", "Open the browser", "Open NEOX", "open ~/notes.txt", "Open Dolphin and Photoshop", "open the slideshow", "open phone",
-    "Open Dolphin and put Kate on the left", "Open Dolphin and delete my notes", "open debian.org", "run the tests", "start a timer",
+    "Open Dolphin on the left and Kate on the left", "Open Dolphin on the left and Photoshop on the right", "Open Dolphin and put Kate on the left", "Open Dolphin and delete my notes", "open debian.org", "run the tests", "start a timer",
 ])
 def test_what_is_no_installed_app_goes_on(apps, command):
     r = steps.read(command, NOW)

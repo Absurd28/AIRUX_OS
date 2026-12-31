@@ -2,21 +2,32 @@
 # Build airox-connect_<version>_all.deb: AIROX Connect, the PC side (airox-connectd, the window,
 # "Send to phone", the desktop helper) plus the Android app's APK to share from the PC.
 # Output: $AIRUX_WORK/build/deb. Run as root.
-# The APK comes from the app's own repository (github.com/Absurd28/AIROX_Connect, checked out next to
-# this one as ../AIROX_Connect; gradlew assembleDebug), or from $AIROX_APK.
+# The APK is the signed release of the app's own repository (github.com/Absurd28/AIROX_Connect), pinned by
+# SHA-256, or your own build from $AIROX_APK.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${AIRUX_WORK:-/srv/airux-work}"
 D="$REPO/connect"
 P="$D/packaging"
-VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$D/airox_connect/__init__.py")"
+APP_VERSION="0.2.0"
+APP_SHA256="a1b5de6aa157fb3dd23522c95010548972fe2e3a7ac9d4ac1e36fc5e18620b35"
+REVISION="+airux1"          # raise it when only the APK or the packaging changed
+VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$D/airox_connect/__init__.py")$REVISION"
 OUT="$WORK/build/deb"
 STAGE="$OUT/airox-connect"
-APK="${AIROX_APK:-$REPO/../AIROX_Connect/app/build/outputs/apk/debug/app-debug.apk}"
+APK="${AIROX_APK:-$WORK/downloads/airox-connect-$APP_VERSION.apk}"
 
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
-[ -f "$APK" ] || { echo "no APK at $APK (build it first: ../AIROX_Connect, gradlew assembleDebug)" >&2; exit 1; }
+if [ -z "${AIROX_APK:-}" ]; then
+    if [ ! -f "$APK" ]; then
+        mkdir -p "$WORK/downloads"
+        curl -fsSL -o "$APK.part" "https://github.com/Absurd28/AIROX_Connect/releases/download/v$APP_VERSION/airox-connect-$APP_VERSION.apk"
+        mv "$APK.part" "$APK"
+    fi
+    echo "$APP_SHA256  $APK" | sha256sum -c -
+fi
+[ -f "$APK" ] || { echo "no APK at $APK" >&2; exit 1; }
 mkdir -p "$OUT"
 rm -rf "$STAGE"
 

@@ -30,16 +30,25 @@ class LLM:
     def __init__(self, base_url: str, timeout: float = 300.0):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.loading_wait = 60.0
         self.on_latency = None  # set by the load controller: called with seconds per request
 
     def _post(self, path: str, body: dict) -> dict:
         req = urllib.request.Request(self.base_url + path, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                return json.loads(r.read())
-        except urllib.error.HTTPError as exc:
-            raise LLMError(f"model server returned HTTP {exc.code}: {exc.read()[:300]!r}") from exc
+            end = time.monotonic() + self.loading_wait
+            while True:
+                try:
+                    with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                        return json.loads(r.read())
+                except urllib.error.HTTPError as exc:
+                    said = exc.read()[:300]
+                    if exc.code != 503 or b"Loading model" not in said:
+                        raise LLMError(f"model server returned HTTP {exc.code}: {said!r}") from exc
+                    if time.monotonic() > end:      # just after the computer started: wait for it rather than fail
+                        raise LLMError("it is still loading. Please ask me again in a minute") from exc
+                time.sleep(0.5)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             raise LLMError(f"model server unreachable at {self.base_url}: {exc}") from exc
 

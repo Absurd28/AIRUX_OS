@@ -1,9 +1,9 @@
-# AIRUX 0.2: known issues
+# AIRUX 0.2.1: known issues
 
-What is known to be missing, weak or untested in 0.2. Evaluation numbers are in docs/EVAL.md.
+What is known to be missing, weak or untested in 0.2.1. Evaluation numbers are in docs/EVAL.md.
 The phase each issue was found in is in brackets.
 
-## Fixed after 0.2 was released (in the code, not yet in an ISO)
+## Faults of 0.2 that 0.2.1 fixes
 
 - **On the very first login AIRA's window can say "This site can't be reached".** Her panel, the reminders and the
   briefing start together and all try to make the key of the memory vault; the slower ones stopped with an error.
@@ -15,6 +15,9 @@ The phase each issue was found in is in brackets.
 - A question AIRA wasn't sure about could show raw tool code; she now asks in plain words. A third of the examples in her
   own "What can I ask?" list went to the wrong tool on the 2B model.
 - A second screen (a monitor or the phone) showed KDE's wallpaper.
+- "Open AIROX Code and put it on the left" opened it and then didn't know its window. Two apps can now be put side by side in one sentence.
+- A question asked while the model was still loading, just after the computer started, got a technical error; AIRA waits for it now.
+- "Share the app" handed out an earlier, test-signed build of the phone app (see AIROX Connect below).
 
 ## Not built or cut
 
@@ -261,7 +264,7 @@ The phase each issue was found in is in brackets.
 
 ## Task Manager and AIROX Connect
 
-- **"Share the app" on the 0.2 ISO hands out an earlier build of the phone app.** It is test-signed,
+- **"Share the app" on the 0.2 ISO (not 0.2.1) hands out an earlier build of the phone app.** It is test-signed,
   the keyboard covers its message box on Android 15 and later, and its code scanner closes the app
   when the camera is missing or busy. Download 0.2.0 from
   [the app's releases](https://github.com/Absurd28/AIROX_Connect/releases/latest) instead. Android
@@ -271,8 +274,7 @@ The phase each issue was found in is in brackets.
   service, no account or port forwarding) is not built yet.
 - **Android 10 or newer.** The PC accepts only TLS 1.3, which Android has from version 10. There is
   no iOS app yet.
-- **The app is a debug build** (signed with the debug key, about 60 MB), installed from the PC or by
-  copying the APK; it is not in an app store. "Share the app" serves the APK over plain HTTP on the
+- **The app is not in an app store.** It is installed from the PC or by copying the APK. "Share the app" serves the APK over plain HTTP on the
   local network for 10 minutes: someone on the same network could swap the file. Copying it over
   USB avoids that.
 - **The second screen is 1920x1080.** KDE's "New Virtual Output" has a fixed size, so tablets and

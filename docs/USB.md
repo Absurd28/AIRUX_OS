@@ -1,9 +1,9 @@
-# Running AIRUX 0.2 from a USB stick
+# Running AIRUX from a USB stick
 
 ## What you need
 
 - A USB stick of 8 GB or more. **Everything on it is erased.**
-- The ISO, `airux-0.2-amd64.hybrid.iso` (4.69 GB). It is built in WSL at
+- The ISO, `airux-<version>-amd64.hybrid.iso` (4.7 GB). It is built in WSL at
   `/srv/airux-work/build/iso/`; from Windows open
   `\\wsl.localhost\Debian\srv\airux-work\build\iso\` in File Explorer and copy the ISO and
   `SHA256SUMS` somewhere local (for example Downloads).
@@ -16,7 +16,7 @@
 Windows PowerShell:
 
 ```powershell
-Get-FileHash .\airux-0.2-amd64.hybrid.iso -Algorithm SHA256
+Get-FileHash .\airux-*-amd64.hybrid.iso -Algorithm SHA256
 ```
 
 Linux:
@@ -38,7 +38,7 @@ reliably.
 **Linux**: find the stick with `lsblk` (here `/dev/sdX`; make sure it is the stick), then:
 
 ```bash
-sudo dd if=airux-0.2-amd64.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=airux-<version>-amd64.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 ## 3. Boot from it

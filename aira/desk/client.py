@@ -124,14 +124,18 @@ def app_name(desktop_file: str, cls: str) -> str:
     if key not in _names:
         from ..tools.desktop import APP_DIRS
         _names[key] = ""
-        stem = key.removesuffix(".desktop").lower()
-        for d in APP_DIRS:
-            for f in sorted(d.glob("*.desktop")) if d.is_dir() else ():
-                if f.stem.lower() == stem and (m := re.search(r"^Name=(.+)$", f.read_text(errors="replace"), re.M)):
-                    _names[key] = m[1].strip()
-                    break
-            if _names[key]:
+        stem, theirs = key.removesuffix(".desktop").lower(), ""
+        for f in (f for d in APP_DIRS if d.is_dir() for f in sorted(d.glob("*.desktop"))):
+            text = f.read_text(errors="replace")
+            if not (m := re.search(r"^Name=(.+)$", text, re.M)):
+                continue
+            if f.stem.lower() == stem:
+                _names[key] = m[1].strip()
                 break
+            # a launcher may say that windows of another class are its own: AIROX Code's are called "codium"
+            if not theirs and (c := re.search(r"^StartupWMClass=(.+)$", text, re.M)) and c[1].strip().lower() in (stem, cls.lower()):
+                theirs = m[1].strip()
+        _names[key] = _names[key] or theirs
         _names[key] = _names[key] or key.split(".")[-1].replace("-", " ").replace("_", " ").strip().title() or "that app"
     return _names[key]
 

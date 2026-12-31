@@ -452,3 +452,49 @@ def test_app_names(tmp_path, monkeypatch):
     client._names.clear()
     assert client.app_name("org.kde.dolphin", "dolphin") == "Dolphin" and client.app_name("", "my-tool") == "My Tool"
     client._names.clear()
+
+
+def test_a_window_with_another_class_belongs_to_the_launcher_that_claims_it(tmp_path, monkeypatch):
+    from aira.tools import desktop
+    (tmp_path / "airox-code-url-handler.desktop").write_text("[Desktop Entry]\nName=AIROX Code - URL Handler\nNoDisplay=true\n")
+    (tmp_path / "airox-code.desktop").write_text("[Desktop Entry]\nName=AIROX Code\nExec=codium\nStartupWMClass=codium\n\n[Desktop Action new]\nName=New Empty Window\n")
+    (tmp_path / "org.kde.kate.desktop").write_text("[Desktop Entry]\nName=Kate\n")
+    monkeypatch.setattr(desktop, "APP_DIRS", [tmp_path])
+    monkeypatch.setattr(client, "_names", {})
+    assert client.app_name("codium", "codium") == "AIROX Code"
+    assert client.app_name("", "codium") == "AIROX Code"
+    assert client.app_name("org.kde.kate", "kate") == "Kate"
+    assert client.app_name("some-tool", "some-tool") == "Some Tool"
+
+
+def test_a_model_that_is_still_loading_is_waited_for():
+    import http.server
+    import threading
+
+    from aira.llm import LLM, LLMError
+    asked = []
+
+    class Server(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            asked.append(1)
+            ready = len(asked) == 3
+            body = b'{"ok": true}' if ready else b'{"error":{"message":"Loading model","type":"unavailable_error","code":503}}'
+            self.send_response(200 if ready else 503)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    s = http.server.HTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    llm = LLM(f"http://127.0.0.1:{s.server_port}")
+    try:
+        assert llm._post("/x", {}) == {"ok": True} and len(asked) == 3
+        asked[:] = [1] * 5
+        llm.loading_wait = 0
+        with pytest.raises(LLMError, match="still loading"):
+            llm._post("/x", {})
+    finally:
+        s.shutdown()
