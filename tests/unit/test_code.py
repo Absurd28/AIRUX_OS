@@ -26,7 +26,8 @@ def git(p, *a):
 
 
 @pytest.fixture
-def shop(home):  # noqa: F811
+def shop(home, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(claude_code, "program", lambda: home / ".local" / "bin" / "claude")       # as if installed; nothing here starts it
     projects.forget_seen()
     for d in ("Desktop", "Documents"):
         (home / d).mkdir(exist_ok=True)

@@ -274,7 +274,8 @@ def test_another_time_than_the_user_said_asks_and_yes_sets_the_right_one(home, t
         reply("It is set.")])
     first = orch.handle("At 9pm tomorrow remind me to lock the door.")
     day = dt.date.today() + dt.timedelta(days=1)
-    assert first.kind == "ask" and f"Did you mean {day:%A} {day.day} {day:%B} at 21:00?" in first.reply
+    year = f" {day.year}" if day.year != dt.date.today().year else ""          # said on New Year's Eve
+    assert first.kind == "ask" and f"Did you mean {day:%A} {day.day} {day:%B}{year} at 21:00?" in first.reply
     assert executed == [] and orch.vault.by_kind("schedule") == [] and not guard.claims_done(first.reply)
     orch.handle("Yes.")
     entry, = orch.vault.by_kind("schedule")

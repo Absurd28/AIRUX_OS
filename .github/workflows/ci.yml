@@ -43,8 +43,8 @@ jobs:
         run: |
           apt-get update -q
           # chromium: the browser and shell tests drive Debian's Chromium, as AIRA does on AIRUX;
-          # libatomic1: Playwright's bundled Node needs it
-          apt-get install -yq --no-install-recommends ca-certificates git python3 python3-venv chromium libatomic1
+          # libatomic1: Playwright's bundled Node needs it; poppler-utils: AIRA reads PDFs with it
+          apt-get install -yq --no-install-recommends ca-certificates git python3 python3-venv chromium libatomic1 poppler-utils
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
         with:
