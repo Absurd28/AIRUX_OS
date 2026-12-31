@@ -203,6 +203,28 @@ TYPE_IN = re.compile(START + r"type\s+(?P<q>[\"“'‘])?(?P<text>.+?)(?(q)[\"�
 PRESS_IN = re.compile(START + r"(?:press|click)(?:\s+on)?\s+(?:the\s+)?(?P<q>[\"“'‘])?(?P<text>[^\"”’]{1,60}?)(?(q)[\"”'’])\s+(?:button\s+)?in\s+(?:the\s+)?(?P<app>\w[\w .+&-]{0,40}?)(?:\s+(?:app|window))?" + END, re.I)
 
 
+_SIDE = r"(?:on|to|onto|in)\s+the\s+(?P<{}>left|right)(?:\s+(?:half|side))?(?:\s+of the screen)?"
+OPEN_APP = re.compile(START + r"(?:open|launch|start(?: up)?|run|bring up)\s+(?:up\s+)?(?P<app>\w[\w .+&-]{0,60}?)(?:\s+" + _SIDE.format("at")
+                      + r"|\W+(?:and|then)(?:\s+then)?\s+(?:(?:put|move|snap|place)\s+(?:it|that|this|(?:the|its) window|(?P<again>\w[\w .+&-]{0,40}?))\s+" + _SIDE.format("side")
+                      + r"|(?P<do>minimi[sz]e|maximi[sz]e)\s+(?:it|that|(?:the|its) window)|make it (?P<full>full ?screen|fill the screen)))?" + END, re.I)
+
+
+def opens(command: str, now: dt.datetime) -> Read | None:
+    """"Open Dolphin", "open the file manager and put it on the left": only for what is installed here. Everything else that can be
+    opened (a file, a page, a project) goes on to the others, and so does the browser, which has a tool of its own."""
+    if not (m := OPEN_APP.match(command)) or re.search(r"\b(?:browser|neox)\b", command, re.I):
+        return None
+    from .tools.desktop import find_app
+    whole = find_app(m["app"])                          # "Search and Replace" is one app, "Kate and Dolphin" are two
+    apps = [whole] if whole else [find_app(x) for x in re.split(r"\s+and\s+", m["app"], flags=re.I)]
+    if None in apps or len(apps) > 3 or m["again"] and find_app(m["again"]) != apps[-1]:
+        return None
+    side = (m["at"] or m["side"] or "").lower()
+    then = side or ("maximize" if m["full"] else "minimize" if (m["do"] or "").lower().startswith("min") else "maximize" if m["do"] else "")
+    calls = [("desktop", "open_app", {"name": a.name}) for a in apps]
+    return Read((*calls, *((("desktop", "window", {"action": then, "app": apps[-1].name}),) if then else ())), why="read by code")
+
+
 def windows(command: str, now: dt.datetime) -> Read | None:
     def of(**args) -> Read:
         return Read((("desktop", "window", args),), why="read by code")
@@ -245,6 +267,7 @@ def programs(command: str, now: dt.datetime) -> Read | None:
 
 
 ASKS_UPDATES = re.compile(ASK + r"(?:(?:are there|do i have|is there)(?: any)? (?:software |app |system |program )?updates?(?: available)?"
+                          r"|(?:is|are) (?:all )?(?:my |the |all my |this )?(?:software|system|computer|laptop|pc|apps|programs|packages|everything) up[- ]to[- ]date"
                           r"|(?:what|which) (?:apps|programs|packages|software|updates?) (?:have|has|are|is|need|needs)(?: an?)? ?(?:updates?|available|updating)"
                           r"|(?:check|look) for (?:software |app |system |program )?updates)" + END, re.I)
 UNINSTALL = re.compile(START + r"uninstall\s+(?:the\s+)?(?P<name>[\w][\w .+-]{0,40}?)(?:\s+(?:app|program|package))?" + END, re.I)
@@ -268,6 +291,10 @@ CONVERT = re.compile(START + r"(?:convert|turn|change|save|export)\s+(?:the\s+(?
                      r"(?P<to>pdf|word|docx|excel|xlsx|text|txt)(?:\s+(?:file|document|doc|sheet))?" + END, re.I)
 
 
+_FOLDER = r"(?P<at>desktop|documents|downloads|pictures|music|videos|home)"
+# only what was named in full: "delete the old notes" goes to the model, which has to find them first
+DELETE = re.compile(START + r"(?:delete|remove|trash|throw away|erase|get rid of)\s+(?:the\s+|my\s+)?(?:(?:file|folder)\s+)?(?:called\s+|named\s+)?"
+                    rf"(?:(?P<path>(?:~|/)[^\s,;\"']*[^\s,;\"'.?!])|(?P<name>\w[\w.()-]*\.\w{{1,5}})\s+(?:in|from|on|inside)\s+(?:my\s+|the\s+)?{_FOLDER}(?:\s+folder)?)" + END, re.I)
 ADD_LINE = re.compile(START + r"(?:add|append)\s+(?:the\s+(?:line|text|words?)\s+)?(?P<q>[\"“'‘])?(?P<text>.+?)(?(q)[\"”'’])\s+(?:to|at)\s+the\s+(?:end|bottom)\s+of\s+(?:the\s+file\s+)?"
                       r"(?P<path>(?:~|/)[^\s,;\"']*[^\s,;\"'.?!])" + END, re.I)
 
@@ -289,6 +316,9 @@ def files(command: str, now: dt.datetime) -> Read | None:
         return of(action="undo")
     if m := MOVED.match(command):
         return Read((("desktop", "move_path", {"source": m["source"], "destination": m["to"]}),), why="read by code")
+    if m := DELETE.match(command):
+        at = (m["at"] or "home").capitalize()
+        return Read((("desktop", "delete_path", {"path": m["path"] or f"~/{'' if at == 'Home' else at + '/'}{m['name']}"}),), why="read by code")
     if m := ADD_LINE.match(command):
         return Read((("desktop", "write_file", {"path": m["path"], "content": _own_line(m["path"]) + m["text"].strip(), "append": True}),), why="read by code")
     if m := FOLDER.match(command):
@@ -298,6 +328,36 @@ def files(command: str, now: dt.datetime) -> Read | None:
         path = m["path"].strip()
         return of(action="convert", path=path if "/" in path else _somewhere(path), to=_KIND[m["to"].lower()])
     return None
+
+
+_LETTER = (r"(?:(?:cover |love |thank[- ]you |resignation |leave |complaint |invitation |request |recommendation |reference )?letter|e-?mail(?: draft)?"
+           r"|(?:leave|job|scholarship) application|application for (?:\w+ ){0,3}?(?:leave|job|scholarship))")
+LETTER = re.compile(START + r"(?:write|draft|compose|create|make|prepare)\s+(?:me\s+|us\s+)?(?:an?\s+|the\s+|my\s+)?(?P<what>(?:(?:short|formal|polite|brief|nice|simple|quick|new|good|friendly|official)\s+)*)"
+                    rf"(?:(?:pdf|word|docx)\s+)?(?P<kind>{_LETTER})(?P<rest>\W*$|[,\s]+(?:to|for|from|asking|about|that|which|saying|telling|requesting|regarding|on|because|explaining|as|in|into|and|called|named|with)\b.*)$", re.I | re.S)
+_FILE_NAME = re.compile(r"(?P<p>(?:~|/)?[\w][\w./~()-]*\.(?:pdf|docx|txt|md))\b", re.I)
+_SENDS = re.compile(r"\b(?:and|then)\s+(?:then\s+)?(?:e-?mail|mail|post|print|share|text|message|forward|read)\b", re.I)
+
+
+def letters(command: str, now: dt.datetime) -> Read | None:
+    """"Write a letter asking for two days of leave". The writer gets the user's own words; this only says that it is a letter."""
+    if not (m := LETTER.match(command)) or _MORE.search(command) or _SENDS.search(command):
+        return None
+    from .tools.base import ToolError
+    from .tools.document import KEEP, safe_name
+    keep = KEEP.search(m["rest"])
+    about = m["rest"][:keep.start()] if keep else m["rest"]
+    topic = " ".join(f"{m['kind']}{about}".split()).strip(" .,!?")
+    args = {"action": "write", "text": topic}
+    file = _FILE_NAME.search(keep[0]) if keep else None
+    folder = re.search(r"\b(?:on|in|to|into)\s+(?:my\s+|the\s+)?(desktop|downloads|documents)\b", keep[0], re.I) if keep else None
+    if file and "/" in file["p"]:
+        args["path"] = file["p"]
+    elif file or folder:
+        try:
+            args["path"] = f"~/{folder[1].capitalize() if folder else 'Documents'}/{file['p'] if file else safe_name(topic)}"
+        except ToolError:
+            return None
+    return Read((("desktop", "document", args),), why="a letter was asked for")
 
 
 def _somewhere(name: str) -> str:
@@ -324,6 +384,7 @@ _DAY_SAID = (r"(?:(?:for |on )?(?:today|tonight|tomorrow|(?:the )?day after tomo
              r"|(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}(?:st|nd|rd|th)?))")
 AGENDA = re.compile(ASK + rf"(?:(?:what(?:'s| is|s)?|show(?: me)?|read(?: me)?|tell me|check)\s+(?:is\s+)?(?:(?:on|in)\s+)?(?:my|the)\s+(?:schedule|calendar|agenda|day|plan)(?:\s+(?:look(?:s|ing)? like))?"
                     rf"|(?:what|do i|have i)(?: do i)? (?:have|got)(?: anything| something)?(?: planned| scheduled| going on)?(?: (?:on|in) my (?:schedule|calendar))?|what am i doing)\s*(?P<day>{_DAY_SAID})?" + END, re.I)
+WHATS_ON = re.compile(ASK + rf"what(?:'s|s| is) (?:on|happening|planned|up)\s+(?:for\s+)?(?P<day>{_DAY_SAID})" + END, re.I)
 BRIEFING = re.compile(START + r"(?:brief me|give me (?:my|the|a) (?:daily |morning )?briefing|(?:what's|what is) my (?:daily |morning )?briefing)(?: for today)?" + END, re.I)
 
 
@@ -334,6 +395,8 @@ def planned(command: str, now: dt.datetime) -> Read | None:
         return of("agenda", day="today")
     if (m := AGENDA.match(command)) and (m["day"] or re.search(r"\b(?:schedule|calendar|agenda|day)\b", command, re.I)):
         return of("agenda", day=re.sub(r"^(?:for|on)\s+", "", (m["day"] or "today").strip()))
+    if m := WHATS_ON.match(command):
+        return of("agenda", day=re.sub(r"^(?:for|on)\s+", "", m["day"].strip()))
     if m := BEFORE.match(command):
         named = re.sub(r"\b(?:it|that|this|the|my|them)\b", " ", f"{m['a'] or ''} {m['b'] or ''}").strip()
         minutes = max(1, round((_COUNT.get(m["n"].lower()) or float(m["n"])) * _MINUTES[m["unit"].lower()]))
@@ -451,11 +514,16 @@ def on_the_web(command: str, now: dt.datetime) -> Read | None:
     from . import steps_web                                # it builds on this module, so either may be loaded first
     return steps_web.looks(command, now)
 
+def about_here(command: str, now: dt.datetime) -> Read | None:
+    from . import steps_here
+    return steps_here.looks(command, now)
+
+
 def can_do(command: str, now: dt.datetime) -> Read | None:
     return Read(reply=skills.answer(), kind="ask", why="the list of skills") if skills.ASKED.match(command) else None
 
 
-READERS: list[Reader] = [can_do, clock, sums, levels, player, power, windows, programs, software, files, planned, notes, waits, on_the_web, songs]
+READERS: list[Reader] = [can_do, clock, sums, levels, player, power, opens, windows, programs, software, files, letters, planned, notes, waits, about_here, on_the_web, songs]
 
 
 def read(command: str, now: dt.datetime, talk=None) -> Read | None:

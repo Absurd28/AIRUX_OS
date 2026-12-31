@@ -282,6 +282,11 @@ def _untold_change(args: dict, command: str) -> str | None:
     return None
 
 
+# "write my landlord a note": a small model has set a reminder to do it instead
+WRITES = re.compile(POLITE + r"(?:write|draft|compose)\b(?! (?:down|off)\b)", re.I)
+_SCHEDULE = re.compile(r"\b(?:remind\w*|calendar|schedule|appointment|event|meeting|alarm|diary)\b", re.I)
+
+
 def unnamed_command(command: str) -> str | None:
     """The question for a bare command ("Delete it."), or None. Only used when the router chose small talk."""
     for clause in CLAUSE.split(command):
@@ -312,6 +317,8 @@ def question(tool: Tool, args: dict, command: str, steps=()) -> str | None:
         removed = any(s.tool == "forget" and (s.result or {}).get("ok") for s in steps)
         if thing is not None and not removed:
             return _entry_question(tool, thing)
+    if tool.new_time is not None and WRITES.match(command) and not _SCHEDULE.search(command):
+        return "I'm not sure whether you want it written now. Should I write it as a file, or remind you to do it?"
     if tool.new_time is not None and (value := args.get(tool.new_time)):
         if q := _time_question(value, tool, command, steps):
             return q

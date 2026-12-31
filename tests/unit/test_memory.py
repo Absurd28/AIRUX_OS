@@ -6,6 +6,8 @@ import json
 import os
 import sqlite3
 import stat
+import time
+from pathlib import Path
 
 import pytest
 
@@ -263,3 +265,21 @@ def test_keyring_used_only_when_unlocked(tmp_path, monkeypatch):
     state["locked"] = "(<false>,)\n"
     assert keys.keyring_unlocked()
     assert keys.get_key()[0] == key                               # existing key file still wins after
+
+
+def test_everything_that_starts_at_the_first_login_gets_one_key(tmp_path):
+    """The panel, the reminders and the briefing start together. The slower ones crashed on the key the first had made."""
+    import subprocess
+    import sys
+    code = ("import sys, time; from pathlib import Path; from aira.memory import keys; from aira.memory.vault import Vault\n"
+            "keys._keyring_get = lambda: None; keys._keyring_set = lambda k: False\n"
+            "time.sleep(max(0, float(sys.argv[1]) - time.time()))\n"
+            "k, _ = keys.get_key(); v = Vault(Path(sys.argv[2]), k); v.add('note', 'hello ' + sys.argv[3]); print(k)")
+    root = Path(__file__).resolve().parents[2]
+    env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path / "cfg"), "PYTHONPATH": str(root)}
+    at = str(time.time() + 2.5)
+    ps = [subprocess.Popen([sys.executable, "-c", code, at, str(tmp_path / "vault.db"), str(i)], env=env, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for i in range(6)]
+    out = [p.communicate(timeout=50) for p in ps]
+    assert [p.returncode for p in ps] == [0] * 6, "\n".join(e[-600:] for _, e in out if e)
+    assert len({o for o, _ in out}) == 1
+    assert (tmp_path / "cfg" / "aira" / "vault.key").stat().st_mode & 0o777 == 0o600

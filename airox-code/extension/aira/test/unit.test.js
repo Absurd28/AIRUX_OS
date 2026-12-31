@@ -36,6 +36,14 @@ test("citations must point at lines that were in the context", () => {
   assert.equal(grounding.checkAnswer("[calc.py:2]", FILES).status, "verified");
 });
 
+test("a quoted line gets its citation when the model forgot it", () => {
+  const files = [{ path: "src/calc.py", text: "def add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a + b\n\ntotal = sub(5, 3)", firstLine: 10 }];
+  const right = grounding.cite("The call `total = sub(5, 3)` uses the wrong function.", files);
+  assert.equal(right, "The call `total = sub(5, 3)` [src/calc.py:16] uses the wrong function.");
+  assert.equal(grounding.checkAnswer(right, files).status, "verified");
+  for (const text of ["`return a + b` stands twice.", "`total` is a name.", "`total = mul(5, 3)` is made up.", "See [src/calc.py:99], `total = sub(5, 3)`.", "```\n`total = sub(5, 3)`\n```"]) assert.equal(grounding.cite(text, files), text);
+});
+
 test("edit answers: the single code block is extracted, cut-off answers are refused", () => {
   assert.equal(textops.extractCode("```python\ndef sub(a, b):\n    return a - b\n```"), "def sub(a, b):\n    return a - b");
   assert.equal(textops.extractCode("```python\ndef sub(a, b):\n    return a"), null);

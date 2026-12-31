@@ -1,0 +1,8 @@
+{
+    "KPackageStructure": "Wallpaper/Images",
+    "KPlugin": {
+        "Id": "AIRUX",
+        "License": "MIT",
+        "Name": "AIRUX"
+    }
+}

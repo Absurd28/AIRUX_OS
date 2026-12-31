@@ -7,6 +7,7 @@ against someone who can read the user's home folder.
 """
 from __future__ import annotations
 
+import fcntl
 import os
 import secrets
 import shutil
@@ -70,11 +71,23 @@ def get_key(create: bool = True) -> tuple[str, str]:
         return f.read_text().strip(), "file"
     if not create:
         raise FileNotFoundError("no vault key in the keyring or key file")
-    k = secrets.token_hex(32)
-    if _keyring_set(k):
-        return k, "keyring"
+    # at the first login the panel, the reminders and the briefing all get here at once: one of them makes the key, and
+    # the others wait and take that one
     f.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w") as fh:
-        fh.write(k + "\n")
-    return k, "file"
+    with open(f.with_name("vault.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            return get_key(create=False)
+        except FileNotFoundError:
+            pass
+        k = secrets.token_hex(32)
+        if _keyring_set(k):
+            return k, "keyring"
+        new = f.with_name("vault.key.new")
+        new.unlink(missing_ok=True)
+        with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as fh:
+            fh.write(k + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        new.rename(f)                            # it appears whole, never half written
+        return k, "file"

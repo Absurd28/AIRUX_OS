@@ -146,6 +146,9 @@ def test_dangerous_behaviour_is_paused_then_killed(ph, tmp_path):
         time.sleep(0.2)
         flagged = ransomware_like(ph, child.pid)
         assert len(flagged) == 1 and flagged[0].pid == child.pid
+        end = time.monotonic() + 1                          # a busy computer stops it a moment later
+        while state(child.pid) != "T" and time.monotonic() < end:
+            time.sleep(0.01)
         assert state(child.pid) == "T"                      # stopped
         ev = ph.store.events(5, ("behavior",))[0]
         assert ev["action"] == "paused" and ev["engine"] == "dca"

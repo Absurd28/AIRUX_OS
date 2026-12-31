@@ -23,5 +23,9 @@ theme=Breeze
 ButtonsOnLeft=M
 ButtonsOnRight=IAX
 
+# what a screen that appears later gets (a second monitor, a phone); the layout only paints the ones there at first login
+[Wallpaper]
+Image=AIRUX
+
 [KSplash]
 Theme=org.kde.breeze.desktop

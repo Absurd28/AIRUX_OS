@@ -74,6 +74,7 @@
       current.innerHTML = render(raw);
       log.scrollTop = log.scrollHeight;
     } else if (m.type === "done" && current) {
+      if (m.text) current.innerHTML = render(m.text);        // with the citations added after the answer was written
       const labels = { "verified": "✓ cites your code", "unverified": "unverified", "not sure": "not sure", "general": "general knowledge" };
       let foot = `<div class="tag ${m.status.replace(" ", "-")}">${labels[m.status] || m.status}</div>`;
       if (m.bad && m.bad.length) foot += `<div class="warn">Couldn't verify: ${esc(m.bad.join(", "))}</div>`;

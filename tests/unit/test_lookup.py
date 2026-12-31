@@ -91,7 +91,8 @@ def test_the_memory_is_taken_out_of_a_search(online):
 
 
 def test_what_no_page_says_is_not_said(online):
-    o = online([WORDS, {"found": True, "sentences": [{"text": "The GST rate on laptops is 28%.", "sources": [1]}]}])
+    wrong = {"found": True, "sentences": [{"text": "The GST rate on laptops is 28%.", "sources": [1]}]}
+    o = online([WORDS, wrong, wrong])            # nothing was left, so it is asked once more, for the bare answer
     assert "couldn't find an answer there that I can back up" in o.handle(f"search the web for {Q}").reply
 
 
@@ -251,7 +252,7 @@ def test_a_long_document_says_what_was_read(tmp_path, monkeypatch):
     ("Summarise https://example.org/a.html", ["read_page"]), ("Summarise pages 2 to 4 of thesis.pdf", ["main_points"]), ("Give me the main points of ~/papers/x.docx", ["main_points"]),
     # not for these readers
     ("Search arXiv for state space models.", []), ("Research papers on bees", []), ("Summarise ~/notes/lab-notes.md for me.", []), ("Open the browser and search for sparse attention", []),
-    ("Search the web for cats and remind me to call Robin at 5", []), ("Search my notes for transformers", []), ("Research this", []), ("google chrome", []), ("find report.txt", [])])
+    ("Search the web for cats and remind me to call Robin at 5", []), ("Search my notes for transformers", []), ("Research this", []), ("google chrome", []), ("find report.txt", ["find_files"])])
 def test_what_is_a_look_up(said, tools):
     r = steps.read(said, NOW)
     assert [c[1] for c in r.calls if r] == tools if r else tools == []

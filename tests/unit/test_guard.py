@@ -78,7 +78,7 @@ def reply(text):
 def test_missing_file_is_never_acted_on(home, tmp_path):
     orch, llm, executed = make(home, tmp_path, [route("desktop", "delete ~/reprt.txt"),
                                                 call("delete_path", path="~/reprt.txt")])
-    turn = orch.handle("Delete ~/reprt.txt")
+    turn = orch.handle("I am done with ~/reprt.txt, please delete it")
     assert executed == [] and (home / "report.txt").exists()
     assert turn.kind == "ask"
     assert "couldn't find" in turn.reply and turn.reply.endswith("?")
@@ -127,7 +127,7 @@ def test_yes_without_a_question_is_not_a_replay(home, tmp_path):
                                                 call("delete_path", path="~/reprt.txt"),
                                                 {"chat": "smalltalk"}])
     orch.companion.reply = lambda text: ("Not much!", [])
-    orch.handle("Delete ~/reprt.txt")
+    orch.handle("I am done with ~/reprt.txt, please delete it")
     orch.handle("What's up?")          # something else in between closes the question
     orch.llm.script = [{"chat": "smalltalk"}]
     assert orch.handle("yes").reply == "Not much!" and executed == []
@@ -157,10 +157,29 @@ def test_risky_call_two_of_three_agree_then_asks_user(home, tmp_path):
               call("delete_path", path="~/notes"), call("delete_path", path="~/report.txt"),
               reply("Deleted ~/report.txt.")]
     orch, _, executed = make(home, tmp_path, script, confirm=lambda *a: asked.append(a) or True)
-    turn = orch.handle("Delete ~/report.txt")
+    turn = orch.handle("I am done with ~/report.txt, please delete it")
     assert len(asked) == 1 and executed == ["delete_path"]
     assert not (home / "report.txt").exists()
     assert "Verified:" in turn.reply and "Deleted ~/report.txt." in turn.reply
+
+
+def test_samples_that_disagree_are_asked_about_in_words(home, tmp_path):
+    from aira.talk import Talk
+    said = "I am done with the report, get rid of it"
+    script = [route("desktop", "delete report"), call("delete_path", path="~/report.txt"), call("find_files", pattern="report"),
+              call("write_file", path="~/report.txt", content="It is gone!", append=True)]
+    orch, _, executed = make(home, tmp_path, script, confirm=lambda *a: True)
+    turn = orch.handle(said)
+    assert turn.kind == "ask" and executed == [] and turn.reply == "I'm not sure I understood you. Should I put report.txt in the trash?"
+    if isinstance(orch.registry.talk, Talk):
+        assert orch.handle("yes").runs[0].tool_calls[0].tool == "delete_path" and executed == ["delete_path"]
+
+
+def test_samples_that_make_no_sense_are_no_choice(home, tmp_path):
+    script = [route("desktop", "delete"), call("delete_path", path="~/report.txt"), call("delete_path", path="~/nowhere.txt"), {"tool": "ask_user", "args": {"question": "What?"}}]
+    orch, _, executed = make(home, tmp_path, [script[0], script[1], script[2], script[3]])
+    r = orch.handle("I am done with the report, get rid of it").reply
+    assert executed == [] and "{" not in r and "nowhere" not in r and "_" not in r
 
 
 # ---------- layer 6: read-back ----------

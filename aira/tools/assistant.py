@@ -315,6 +315,18 @@ def make_tools(vault: Vault, key_source: str = "", talk: Talk | None = None) -> 
         return {"query": query, "count": len(hits),
                 "results": [{"kind": h.kind, "text": h.text, "date": (h.event_time or h.created)[:16]} for h in hits]}
 
+    def recall_say(d: dict, command: str) -> str | None:
+        if "profile_facts" not in d:
+            return None
+        facts, n = d["profile_facts"], d["items_by_kind"]
+        more = [f"{n[k]} {what}{'s' * (n[k] != 1)}" for k, what in (("schedule", "calendar entry or reminder"), ("episode", "past request"), ("note", "note")) if n.get(k)]
+        more = [m.replace("entry or reminders", "entries and reminders") for m in more]
+        kept = f"I also keep {and_(more)}." if more else ""
+        paused = " My memory is paused right now." if d["paused"] else ""
+        if not facts:
+            return f"You haven't told me anything to remember about you yet. {kept}{paused}".strip()
+        return "This is what you told me about yourself:\n" + "\n".join(f"- {f}" for f in facts) + (f"\n{kept}" if kept else "") + paused
+
     def forget(topic: str) -> dict:
         everything = bool(EVERYTHING.match(topic))
         removed = vault.forget_everything() if everything else vault.forget(topic)
@@ -405,7 +417,7 @@ def make_tools(vault: Vault, key_source: str = "", talk: Talk | None = None) -> 
              remember, remember_risk, entities=remember_entities, readback=row_readback, changes_state=True,
              describe=remember_describe),
         Tool("recall", A, "what AIRA remembers about a topic; with no topic, everything it knows about the user",
-             {"query": S("topic, or empty for everything about the user")}, [], recall),
+             {"query": S("topic, or empty for everything about the user")}, [], recall, say=recall_say),
         Tool("forget", A, "forget everything remembered about a topic", {"topic": S("topic to forget")},
              ["topic"], forget, frozenset({Risk.DELETE}), readback=forget_readback, changes_state=True,
              redact_log=True),

@@ -128,6 +128,12 @@ def captions() -> list[str]:
     return [w[0] for w in window_list()]
 
 
+def scale() -> float:
+    """How much the PC's own screen is enlarged (1.5 at 150%)."""
+    m = re.search(r"Scale: ([\d.]+)", user("kscreen-doctor -o 2>/dev/null | sed 's/\\x1b\\[[0-9;]*m//g'"))
+    return float(m[1]) if m else 1.0
+
+
 def answer_dialog(caption: str, dx: int | None = None, dy: int | None = None) -> bool:
     """Bring a KDE dialog to the front (KWin) and press its default button (Enter), or click at an offset
     from its top-left corner, as the person at the PC would."""
@@ -142,7 +148,8 @@ def answer_dialog(caption: str, dx: int | None = None, dy: int | None = None) ->
             vm.key(D, "ret")
         else:
             vm.shot(D, D / "connect-pc-dialog.png")
-            vm.click(D, w[1] + dx, w[2] + dy)
+            k = scale()                       # KWin counts in its own units; the pointer counts pixels
+            vm.click(D, round((w[1] + dx) * k), round((w[2] + dy) * k))
     return True
 
 

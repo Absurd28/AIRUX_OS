@@ -134,6 +134,7 @@ class Orchestrator:
         self.browser = make_browser(config)
         self.registry = registry or build_registry(config, vault, key_source, llm=self.llm, pool=self.pool,
                                                    browser=self.browser, name=(config.user_names or [""])[0])
+        self._spoken_to = False           # has she been asked anything yet
         self.listeners: list = []  # the shell subscribes here: callable(event: dict)
         self._suggestion: tuple[str, str, float] | None = None   # (command, suggested path, when)
         self.broker = Broker(self.registry, None, confirm,
@@ -179,6 +180,27 @@ class Orchestrator:
                   tools=[s.tool for s in run.tool_calls])
         return run
 
+    def warm(self) -> bool:
+        """Has the model read AIRA's long instructions before the first question: on a processor alone that takes most
+        of a minute. False while the model server isn't there yet. A question that comes meanwhile goes first."""
+        try:
+            slots = max(1, self.llm.total_slots())
+            if slots != self.slots:                  # AIRA started before the model server did, and took it for a small one
+                self.slots = self.controller.max_slots = self.controller.slots = slots
+                for i, a in enumerate(self.agents.values()):
+                    a.slot = (i + 1) % slots
+            prompts = {0: self.router_prompt}
+            for a in self.agents.values():
+                prompts.setdefault(a.slot, a.system_prompt)
+            for slot, prompt in prompts.items():
+                if self._spoken_to:
+                    break
+                self.llm.chat([{"role": "system", "content": prompt}, {"role": "user", "content": "Hello"}], None, slot=slot, max_tokens=1)
+                self.controller.forget_latency()     # a first reading says nothing about how busy the computer is
+        except LLMError:
+            return False
+        return True
+
     def action_log(self) -> list[dict]:
         """The action log entries from the vault, oldest first."""
         return [json.loads(it.text) for it in self.vault.by_kind("action", order="id")]
@@ -190,6 +212,7 @@ class Orchestrator:
         return self.llm.chat(msgs, self.router_schema, slot=0, max_tokens=300).data or {}
 
     def handle(self, command: str) -> Turn:
+        self._spoken_to = True
         # a "yes" to "Did you mean ~/x?" runs the earlier request again with the path (or time) the user just
         # confirmed. It is the user's choice now, not a guess, and it still passes every guard layer.
         if self.registry.talk is not None:

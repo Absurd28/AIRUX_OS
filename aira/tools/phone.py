@@ -62,6 +62,12 @@ def phone(action: str, path: str = "") -> dict:
     raise ToolError(f"unknown phone action {action}")
 
 
+def _say(d: dict, command: str) -> str | None:
+    if "rung" in d:
+        return "Your phone is ringing."
+    return f"I sent {d['sent']} to your phone." if "sent" in d else None
+
+
 def register(reg: Registry) -> None:
     reg.add(Tool("phone", "assistant", "the user's paired phone (AIROX Connect): send a file to it, ring it to find it, "
                  "or its status and battery",
@@ -70,4 +76,4 @@ def register(reg: Registry) -> None:
                  lambda a: {Risk.SEND_OFF} if a.get("action") == "send_file" else (
                      {Risk.WRITE} if a.get("action") == "ring" else {Risk.READ}),
                  entities=lambda a: [exists_path(a["path"], "file")] if a.get("action") == "send_file" and a.get("path")
-                 else ([("file", "(none given)", False)] if a.get("action") == "send_file" else [])))
+                 else ([("file", "(none given)", False)] if a.get("action") == "send_file" else []), say=_say))

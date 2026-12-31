@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -31,6 +32,14 @@ def app_window(url: str, data_dir: Path, wm_class: str = "aira") -> list[str]:
     return [exe, f"--app={url}", f"--class={wm_class}", "--window-size=440,860", "--no-first-run",
             "--noerrdialogs", "--password-store=basic",   # never ask the user to unlock a keyring
             f"--user-data-dir={data_dir / 'shell-profile'}"]
+
+
+def warm_up(orch, tries: int = 120) -> None:
+    """The model server can come up minutes after the desktop, on a live USB above all."""
+    for _ in range(tries):
+        if orch.warm():
+            return
+        time.sleep(5)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     speaker = choose_speaker(probe().total_memory, out_dir=cfg.data_dir / "speech")
     shell.attach(orch, VoiceSession(orch, Transcriber(), speaker))
     print(f"AIRA ready ({time.monotonic() - t0:.1f}s after start)", flush=True)
+    threading.Thread(target=warm_up, args=(orch,), daemon=True).start()
     if hands_free.wanted():
         if not (r := shell.listen(True, keep=False))["ok"]:
             shell.note(r["error"])

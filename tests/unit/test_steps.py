@@ -230,3 +230,201 @@ def test_an_added_line_gets_a_line_of_its_own(home, tmp_path):
     orch, _, executed = make(home, tmp_path, [reply("Done, it's at the end.")])
     turn = orch.handle("Add the line call the lab to the end of ~/notes/ideas.txt.")
     assert executed == ["write_file"] and (home / "notes" / "ideas.txt").read_text() == "a robot that folds socks\ncall the lab", turn.reply
+
+
+# ---------- apps, letters and deletes ----------
+
+@pytest.fixture
+def apps(monkeypatch, tmp_path):
+    from aira.tools import desktop
+    for f, name, kind, more in (("org.kde.dolphin", "Dolphin", "File Manager", ""), ("org.kde.kate", "Kate", "Advanced Text Editor", ""), ("systemsettings", "System Settings", "", ""),
+                                ("org.kde.gwenview", "Gwenview", "Image Viewer", "[Desktop Action New]\nName=Start a Slideshow\n"), ("neox", "NEOX", "Web Browser", ""),
+                                ("viewer-a", "Okular", "Document Viewer", ""), ("viewer-b", "Evince", "Document Viewer", ""), ("helper", "Phone Helper", "", "NoDisplay=true\n")):
+        (tmp_path / f"{f}.desktop").write_text(f"[Desktop Entry]\nName={name}\nGenericName={kind}\nExec=env A=1 /usr/bin/{name.lower().replace(' ', '')} %U\n{more}")
+    monkeypatch.setattr(desktop, "APP_DIRS", [tmp_path])
+
+
+OPEN = lambda *names: [("open_app", {"name": n}) for n in names]
+
+
+@pytest.mark.parametrize("command, calls", [
+    ("Open Dolphin", OPEN("Dolphin")),
+    ("hey AIRA, open the file manager please", OPEN("Dolphin")),
+    ("launch the settings app", OPEN("System Settings")),
+    ("Open the image viewer", OPEN("Gwenview")),
+    ("Open Dolphin and Kate", OPEN("Dolphin", "Kate")),
+    ("Open Dolphin and put it on the left", [*OPEN("Dolphin"), ("window", {"action": "left", "app": "Dolphin"})]),
+    ("open the file manager on the right side of the screen", [*OPEN("Dolphin"), ("window", {"action": "right", "app": "Dolphin"})]),
+    ("Open Kate, then maximize it", [*OPEN("Kate"), ("window", {"action": "maximize", "app": "Kate"})]),
+    ("Open Kate and move Kate to the right half", [*OPEN("Kate"), ("window", {"action": "right", "app": "Kate"})]),
+])
+def test_apps_that_are_installed_are_opened(apps, command, calls):
+    r = steps.read(command, NOW)
+    assert r and [(t, a) for _, t, a in r.calls] == calls
+
+
+@pytest.mark.parametrize("command", [
+    "Open Photoshop", "open the document viewer", "Open the browser", "Open NEOX", "open ~/notes.txt", "Open Dolphin and Photoshop", "open the slideshow", "open phone",
+    "Open Dolphin and put Kate on the left", "Open Dolphin and delete my notes", "open debian.org", "run the tests", "start a timer",
+])
+def test_what_is_no_installed_app_goes_on(apps, command):
+    r = steps.read(command, NOW)
+    assert r is None or not any(t == "open_app" for _, t, _ in r.calls)
+
+
+@pytest.mark.parametrize("command, args", [
+    ("Write a letter asking for two days of leave", {"text": "letter asking for two days of leave"}),
+    ("please draft a formal letter to my landlord that the tap leaks", {"text": "letter to my landlord that the tap leaks"}),
+    ("Create a PDF letter to my teacher asking for two days of leave", {"text": "letter to my teacher asking for two days of leave"}),
+    ("Write a letter to Dr. Rao asking for leave and save it as leave.pdf", {"text": "letter to Dr. Rao asking for leave", "path": "~/Documents/leave.pdf"}),
+    ("Write an email to my professor about the exam and save it on my desktop", {"text": "email to my professor about the exam", "path": "~/Desktop/Email to my professor about the exam"}),
+    ("write a leave application for three days", {"text": "leave application for three days"}),
+])
+def test_a_letter_is_written_and_no_reminder(command, args):
+    r = steps.read(command, NOW)
+    assert r and r.calls == (("desktop", "document", {"action": "write", **args}),)
+
+
+@pytest.mark.parametrize("command", [
+    "Write a letter to my landlord and remind me tomorrow", "write an email to Sam and send it", "Remind me to write a letter", "write an application in Python", "create an email account",
+    "write a letter counter in Python", "make a letter grade table",
+])
+def test_what_is_no_letter_goes_on(command):
+    r = steps.read(command, NOW)
+    assert r is None or not any(t == "document" for _, t, _ in r.calls)
+
+
+@pytest.mark.parametrize("command, path", [
+    ("Delete ~/old.log.", "~/old.log"), ("Remove the file /tmp/a.csv", "/tmp/a.csv"), ("Delete the folder ~/tmp-experiments.", "~/tmp-experiments"),
+    ("Delete old-draft.txt in my Documents folder", "~/Documents/old-draft.txt"), ("delete a.txt from the desktop", "~/Desktop/a.txt"),
+])
+def test_a_delete_that_names_the_file(command, path):
+    assert steps.read(command, NOW).calls == (("desktop", "delete_path", {"path": path}),)
+
+
+@pytest.mark.parametrize("command", ["Delete the old notes", "Delete ~/a.txt and ~/b.txt", "delete old.log", "Delete it.", "Delete everything in ~/Downloads", "Delete the reminder about the gym."])
+def test_other_deletes_go_on(command):
+    r = steps.read(command, NOW)
+    assert r is None or not any(t == "delete_path" for _, t, _ in r.calls)
+
+
+def test_a_delete_read_by_code_still_asks(home, tmp_path):
+    asked = []
+    orch, llm, executed = make(home, tmp_path, [], confirm=lambda *a: asked.append(a[1]) or False)
+    (home / "gone.txt").write_text("x")
+    assert "Not done" in orch.handle("Delete ~/gone.txt").reply and asked == ["delete_path"] and (home / "gone.txt").exists() and llm.calls == []
+    assert orch.handle("Delete ~/nowhere.txt").kind == "ask" and executed == []
+
+
+class Launched:
+    pid = 4242
+
+    def __init__(self, code):
+        self.poll = lambda: code
+
+
+@pytest.mark.parametrize("code, comes, ok, says", [
+    (0, True, True, "Dolphin is open"),                                  # the launcher is gone at once, its app is there
+    (0, False, False, "can't see a window of it"),                       # "yes", and nothing had opened
+    (1, False, False, "did not start"),
+])
+def test_open_means_that_a_window_is_there(apps, monkeypatch, code, comes, ok, says):
+    from aira.desk.client import Window
+    from aira.tools import desktop
+    shown = []
+    monkeypatch.setattr(desktop, "_windows", lambda: list(shown))
+    monkeypatch.setattr(desktop, "OPENS_IN", 0.5)
+    monkeypatch.setattr(desktop, "_launch_command", lambda entry, target="": ["x"])
+    monkeypatch.setattr(desktop.subprocess, "Popen", lambda *a, **k: Launched(code))
+    got = desktop.open_app("Dolphin")
+    if comes:
+        shown.append(Window("1", "Dolphin", "Home", 7, "dolphin"))
+    assert desktop._app_readback({"name": "Dolphin"}, got) [0] is ok
+
+
+def test_the_app_itself_is_no_file_to_open(apps):
+    from aira.tools import desktop
+    assert desktop._app_settle({"name": "file manager", "target": "file manager"}) == {"name": "Dolphin", "target": ""}
+    assert desktop._app_settle({"name": "kate", "target": "~/missing.txt"}) == {"name": "Kate", "target": "~/missing.txt"}
+
+
+# ---------- AIRA's own list of what she can be asked ----------
+
+LISTED = [e for _, _, examples in __import__("aira.skills", fromlist=["SKILLS"]).SKILLS for e in examples]
+BY_THE_MODEL = {"Remind me at 6 to call home"}                      # its time is worked out by code afterwards
+ABOUT_CODE = {e for e in LISTED if "LampShop" in e}                 # read by aira.coding, which has to know the project
+
+
+@pytest.mark.parametrize("command", [e for e in LISTED if e not in BY_THE_MODEL | ABOUT_CODE])
+def test_every_listed_example_is_read_by_code(apps, command):
+    """A small model sent a third of them to the wrong tool: "Ring my phone" became a reminder."""
+    assert steps.read(command, NOW), command
+
+
+@pytest.mark.parametrize("command, tool, args", [
+    ("Ring my phone", "phone", {"action": "ring"}), ("make my phone ring please", "phone", {"action": "ring"}),
+    ("Send ~/a/report.pdf to my phone", "phone", {"action": "send_file", "path": "~/a/report.pdf"}),
+    ("send photo.png from my downloads to my phone", "phone", {"action": "send_file", "path": "~/Downloads/photo.png"}),
+    ("What do you know about me?", "recall", {"query": ""}),
+    ("Scan my Downloads folder for viruses", "security", {"action": "scan", "path": "~/Downloads"}), ("run a virus scan", "security", {"action": "scan"}), ("scan my PC", "security", {"action": "scan"}),
+    ("Is everything all right with my drivers?", "hardware", {"action": "status"}), ("are my drivers ok", "hardware", {"action": "status"}), ("check my hardware", "hardware", {"action": "status"}),
+    ("Find papers on battery ageing on arXiv", "arxiv_search", {"query": "battery ageing"}), ("find papers on arXiv about sparse attention", "arxiv_search", {"query": "sparse attention"}),
+    ("Find the file budget", "find_files", {"pattern": "budget"}), ("where is thesis.tex", "find_files", {"pattern": "thesis.tex"}), ("find the budget file", "find_files", {"pattern": "budget"}),
+    ("Import my calendar from ~/cal/work.ics.", "import_calendar", {"path": "~/cal/work.ics"}), ("import the events from /tmp/a.ics", "import_calendar", {"path": "/tmp/a.ics"}),
+    ("What's on tomorrow?", "agenda", {"day": "tomorrow"}), ("what is on this Friday", "agenda", {"day": "this Friday"}),
+    ("Is my software up to date?", "software", {"action": "list_updates"}),
+])
+def test_requests_about_this_pc(command, tool, args):
+    r = steps.read(command, NOW)
+    assert r and [(t, a) for _, t, a in r.calls] == [(tool, args)]
+
+
+@pytest.mark.parametrize("command", [
+    "Ring my phone at 5", "ring my phone company", "Send it to my phone", "What do you know about my project?", "Scan the document", "scan my notes for typos", "find the right file", "find the latest file",
+    "Find all PDF files in my home folder.", "Find my notes about the GPU cluster budget.", "where is my phone charger", "find papers on bees in my folder", "Find files with results in the name under ~/data.",
+    "what's on my mind", "install the NVIDIA drivers", "find the file with the budget",
+])
+def test_requests_that_are_not_clear_go_on(command):
+    assert steps.read(command, NOW) is None
+
+
+def test_one_day_said_twice_is_one_day():
+    from aira import when
+    now = dt.datetime(2026, 12, 31, 17, 28)                          # a Thursday
+    assert when.parse("Thursday, December 31, 2026, 18:00", now).at == dt.datetime(2026, 12, 31, 18, 0)
+    assert when.parse("Friday 1 January at 9 am", now).at == dt.datetime(2027, 1, 1, 9, 0)
+    with pytest.raises(when.Unclear):
+        when.parse("Friday, 31 December at 18:00", now)              # that is no Friday
+
+
+def test_a_result_is_read_out_and_not_shown_as_code():
+    text = guard.compact({"updates": [{"name": "apt", "now": "3.0.3", "new": "3.0.4"}, {"name": "bash", "now": "5.2"}], "names": ["a", "b"], "none": []})
+    assert text == "updates: apt, now: 3.0.3, new: 3.0.4; bash, now: 5.2; names: a, b; none: none"
+
+
+def test_what_she_knows_about_the_user(home, tmp_path):
+    orch, llm, _ = make(home, tmp_path, [])
+    assert "haven't told me anything" in orch.handle("What do you know about me?").reply
+    orch.vault.add("profile", "You study physics", importance=2.0)
+    r = orch.handle("What do you know about me?").reply
+    assert "- You study physics" in r and "{" not in r and "_" not in r and llm.calls == []
+
+
+def test_the_model_reads_her_instructions_before_the_first_question(home, tmp_path):
+    from aira.llm import LLMError
+    orch, llm, _ = make(home, tmp_path, [])
+    seen, up = [], [False]
+
+    def total_slots():
+        if not up[0]:
+            raise LLMError("not there yet")
+        return 4
+    llm.total_slots = total_slots
+    llm.chat = lambda messages, schema=None, *, slot=None, **kw: seen.append((slot, messages[0]["content"], kw["max_tokens"]))
+    assert orch.warm() is False and seen == []
+    up[0] = True                                                     # AIRA had started before the model server
+    assert orch.warm() and [s for s, _, _ in seen] == [0, 1, 2, 3] and seen[0][1] == orch.router_prompt and {n for _, _, n in seen} == {1}
+    assert orch.slots == 4 and [a.slot for a in orch.agents.values()] == [1, 2, 3, 0, 1]
+    seen.clear()
+    orch._spoken_to = True
+    assert orch.warm() and seen == []                                # the user's question goes first

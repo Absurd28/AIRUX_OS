@@ -144,7 +144,7 @@ def test_layer5_off_risky_call_is_not_sampled(home, tmp_path):
     script = [route("desktop", "delete report"), call("delete_path", path="~/report.txt"),
               reply("Deleted ~/report.txt.")]
     orch, llm, executed = make(home, tmp_path, script, confirm=lambda *a: asked.append(a) or True)
-    orch.handle("Delete ~/report.txt")
+    orch.handle("I am done with ~/report.txt, please delete it")
     assert executed == ["delete_path"] and len(asked) == 1  # the broker still asks
     assert all(c["seed"] is None for c in llm.calls)
 

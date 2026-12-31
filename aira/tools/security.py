@@ -12,6 +12,7 @@ import socket
 import time
 
 from .base import Risk, S, Tool, ToolError, exists_path, expand
+from .places import short
 
 SOCKET = os.environ.get("PHAGOS_SOCKET", "/run/phagos/phagos.sock")
 
@@ -99,6 +100,8 @@ def _readback(a: dict, result) -> tuple[bool, str]:
         # Phagos quarantines what it finds (its own policy): every file it says it moved must be gone
         moved = [t["file"] for t in result.get("threats_found", []) if "quarantined" in (t.get("action_taken") or "")]
         still = [p for p in moved if os.path.exists(p)]
+        if not moved:
+            return True, "Phagos had nothing to put away"
         return not still, (f"{len(moved)} quarantined file(s) gone from their folders" if not still
                            else f"still present: {', '.join(still)}")
     if a.get("action") == "quarantine":
@@ -111,6 +114,16 @@ def _readback(a: dict, result) -> tuple[bool, str]:
     return True, "read"
 
 
+def _say(d: dict, command: str) -> str | None:
+    if "files_checked" not in d:
+        return None
+    found, n = d["threats_found"], d["files_checked"]
+    looked = f"Phagos checked {n} file{'s' * (n != 1)}"
+    if not found:
+        return f"{looked} and found nothing dangerous."
+    return f"{looked} and found {len(found)} threat{'s' * (len(found) != 1)}: " + "; ".join(f"{short(expand(t['file']))} ({t['threat']}, {t['action_taken'] or 'nothing done yet'})" for t in found[:5]) + "."
+
+
 def register(reg) -> None:
     reg.add(Tool("security", "system",
                  "Phagos, AIRUX's antivirus: status (is the computer protected), scan (quick, or a folder), "
@@ -119,4 +132,4 @@ def register(reg) -> None:
                   "path": S("folder to scan, or file to quarantine"), "id": S("quarantine id, for restore")},
                  ["action"], security, _risk, entities=_entities, readback=_readback,
                  # a scan changes things too: Phagos quarantines what it finds, so it is read back
-                 changes_state=lambda a: a.get("action") in ("scan", "quarantine", "restore")))
+                 changes_state=lambda a: a.get("action") in ("scan", "quarantine", "restore"), say=_say))

@@ -3,6 +3,19 @@
 What is known to be missing, weak or untested in 0.2. Evaluation numbers are in docs/EVAL.md.
 The phase each issue was found in is in brackets.
 
+## Fixed after 0.2 was released (in the code, not yet in an ISO)
+
+- **On the very first login AIRA's window can say "This site can't be reached".** Her panel, the reminders and the
+  briefing start together and all try to make the key of the memory vault; the slower ones stopped with an error.
+  Once the key is there it doesn't happen again: log out and in, or open AIRA from the taskbar.
+- "Open Dolphin" opened a website, and "Open the file manager" said yes and opened nothing. Apps now open by their name or
+  what they are, can be arranged in the same sentence, and only a window that is really there counts.
+- "Write a letter ..." without a date became a reminder. Dates you didn't say are left open, and sentences you didn't say
+  are pointed out.
+- A question AIRA wasn't sure about could show raw tool code; she now asks in plain words. A third of the examples in her
+  own "What can I ask?" list went to the wrong tool on the 2B model.
+- A second screen (a monitor or the phone) showed KDE's wallpaper.
+
 ## Not built or cut
 
 - **NVIDIA's driver is not preinstalled.** AIRUX Drivers installs it in one click (online: about

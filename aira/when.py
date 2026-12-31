@@ -98,6 +98,7 @@ def days_in(t: str, now: dt.datetime) -> list[dt.date]:
             dates.append(dt.date(y, mo, da))
         except ValueError:
             raise Unclear(f"There is no {da} {MONTHS[mo - 1].capitalize() if 0 < mo < 13 else mo} in that year. Which day do you mean?") from None
+    full = len(dates)
     for m in NAMED.finditer(t):
         w = m[1]
         if "after tomorrow" in w:
@@ -108,6 +109,8 @@ def days_in(t: str, now: dt.datetime) -> list[dt.date]:
             dates.append(today)
         else:
             name = w.split()[-1]
+            if any(DAYS[d.weekday()] == name for d in dates[:full]):       # "Thursday, 31 December": one day, said twice
+                continue
             ahead = (DAYS.index(name if name in DAYS else name[:-1]) - today.weekday()) % 7
             dates.append(today + dt.timedelta(days=ahead or (0 if w.startswith("this") else 7)))
     for n, unit in _spans(t):

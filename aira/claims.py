@@ -105,8 +105,8 @@ ROOM = 3000                                                # letters of the sour
 def near(claim: str, texts: list[str], most: int = 6) -> list[str]:
     """What the checker gets to see: a short source as a whole, of a long one the parts that are most about the claim (a sentence with its
     neighbours). Nothing if no word of the claim is there."""
-    whole = [t for t in texts if len(t) <= ROOM // len(texts) and _parts(claim, [t], 1)]
-    return whole or _parts(claim, texts, most)
+    short = [t for t in texts if len(t) <= ROOM // len(texts)]
+    return [t for t in short if _parts(claim, [t], 1)] + _parts(claim, [t for t in texts if t not in short], most)
 
 
 def _parts(claim: str, texts: list[str], most: int) -> list[str]:
@@ -124,6 +124,9 @@ def _parts(claim: str, texts: list[str], most: int) -> list[str]:
             out.append(around)
         if len(out) == most:
             break
+    # "invented the web at CERN in 1989": the year may stand in a sentence of its own, behind many that name the inventor
+    for n in sorted(nums - {m for p in out for m, _ in counted(p)}):
+        out += next(([around] for _, around, s in scored if n in {m for m, _ in counted(s)} and len(want & content_words(around)) >= min(2, len(want))), [])
     return out
 
 

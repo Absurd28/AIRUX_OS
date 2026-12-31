@@ -176,6 +176,25 @@ class SubAgent:
                 return guard.entity_question([("own words", "")])
         return None
 
+    def _which(self, samples: list[dict]) -> str:
+        """What to ask when the samples don't agree: what they would change, in plain words. What the model made up (a file that isn't
+        there, a call that makes no sense) is no choice, and a lookup is nothing to choose."""
+        can: dict[str, tuple[str, str, dict]] = {}
+        for s in samples:
+            t, args = self.registry.get(s.get("tool", "")), s.get("args")
+            if t is None or t.code_only or t.describe is None or self.broker.validate(t.name, args) or not t.needs_confirmation(args):
+                continue
+            try:
+                if not guard.missing_entities(t, args):
+                    can.setdefault(t.describe(args)[1].strip(), (self.name, t.name, args))
+            except (KeyError, OSError, ValueError, ToolError):
+                pass
+        if not can:
+            return "I'm not sure exactly what you want me to do. Can you say it another way, with the full name of what you mean?"
+        if len(can) == 1 and self.registry.talk is not None:
+            self.registry.talk.offers(*can.values())        # a yes makes this one call, which still asks before it does anything
+        return f"I'm not sure I understood you. Should I {', or '.join(can)}?"
+
     def _carry_out(self, out: AgentRun, t: Tool | None, tool: str, args: dict,
                    untrusted: bool) -> tuple[Step, ToolResult, str]:
         """Broker, handler and read-back (6). The only way from a proposed call to something happening."""
@@ -257,9 +276,7 @@ class SubAgent:
                         out.guard_events.append(f"L5 samples {[guard.normalise_call(s) for s in samples]}")
                         if chosen is None or chosen.get("tool") in META:
                             out.steps.append(Step(tool, args, "blocked: samples disagree"))
-                            opts = sorted({f"{s.get('tool')}({json.dumps(s.get('args'))})" for s in samples})
-                            return self._ask(out, "I'm not sure exactly what you want me to do. I considered: "
-                                             + "; ".join(opts) + ". Which one do you mean")
+                            return self._ask(out, self._which(samples))
                         tool, args = chosen["tool"], chosen["args"]
                         t = self.registry.get(tool)
                         if t and (q := self._blocked(out, t, args, command or task)):
@@ -356,8 +373,10 @@ class SubAgent:
                 out.guard_events.append(f"L7 still wrong after regeneration: {problems}; using tool output")
                 if ok_calls:
                     last = ok_calls[-1]
-                    text = (f"{guard.NOT_SURE[:-1]} how to answer that exactly. Here is what {last.tool} "
-                            f"returned: {guard.compact(last.result.get('data'))}")
+                    data, t = last.result.get("data"), self.registry.get(last.tool)
+                    worded = t.say(data, out.task) if t is not None and t.say is not None else None
+                    text = worded or (f"{guard.NOT_SURE[:-1]} how to answer that exactly. Here is what {last.tool} "
+                                      f"returned: {guard.compact(data)}")
                 else:  # only reachable with layer 3 switched off (evaluation)
                     text = f"{guard.NOT_SURE} I don't have a tool result that answers this."
         # layer 6: no "done" unless a state change was read back

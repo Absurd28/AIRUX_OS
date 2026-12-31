@@ -78,7 +78,7 @@ async function gatherContext(question, maxChars) {
 async function answer(question, { history = [], onDelta, signal } = {}) {
   if (!(await llm.health(serverUrl()))) throw new llm.ModelError(NOT_RUNNING);
   const files = await gatherContext(question, cfg().get("context.maxChars", 12000));
-  const text = await llm.chat(serverUrl(), prompts.chatMessages(question, files, history), { signal, onDelta });
+  const text = grounding.cite(await llm.chat(serverUrl(), prompts.chatMessages(question, files, history), { signal, onDelta }), files);
   return { text, files, check: grounding.checkAnswer(text, files) };
 }
 
@@ -141,7 +141,7 @@ I answer from your files and cite them; if I can't find it, I'll say I'm not sur
     try {
       const r = await answer(question, { history: this.history, signal: this.abort.signal,
                                          onDelta: (d) => post({ type: "delta", text: d }) });
-      post({ type: "done", status: r.check.status, bad: r.check.bad.map((b) => b.raw), sources: r.files.map((f) => f.path) });
+      post({ type: "done", text: r.text, status: r.check.status, bad: r.check.bad.map((b) => b.raw), sources: r.files.map((f) => f.path) });
       this.history.push({ role: "user", content: question }, { role: "assistant", content: r.text });
     } catch (e) {
       post({ type: "error", text: /not running/.test(e.message) ? NOT_RUNNING : "I couldn't finish that: " + e.message });

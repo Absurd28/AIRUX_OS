@@ -15,6 +15,7 @@ from aira.llm import Completion
 from aira.memory import backup
 from aira.reminderd import Daemon, briefing
 from aira.voice import spoken_text
+from aira.writer import Writer
 from test_guard import FakeLLM, call, home, make, reply, route  # noqa: F401
 
 NOW = dt.datetime(2026, 11, 14, 10, 0)            # a Saturday
@@ -127,9 +128,9 @@ def test_convert_and_read_back(rig, home, kind):
 # ---------------------------------------------------------------- writing
 
 def test_a_letter_as_pdf(rig, home):
-    o = rig([route("desktop", "write a leave letter"), call("document", action="write", text="leave letter"), text(LETTER), reply("Your letter is ready.")])
+    o = rig([text(LETTER)])                              # code reads the order; only the writer needs a model
     t = o.handle("Write a leave letter to my manager for two days and save it as a PDF")
-    p = home / "Documents/Leave letter.pdf"
+    p = home / "Documents/Leave letter to my manager for two days.pdf"
     assert p.is_file() and "two days of leave" in documents.read(p)
     assert "It's a draft" in t.reply and "[start date]" in t.reply and not o.llm.script
 
@@ -137,7 +138,31 @@ def test_a_letter_as_pdf(rig, home):
 def test_what_the_writer_made_up_is_listed(rig, home):
     o = rig([route("desktop", "write"), call("document", action="write", text="note to landlord"), text("Dear Mr. Verma,\n\nThe tap leaks. Please send someone by 14 March."), reply("The note is written.")])
     t = o.handle("Write a note to my landlord that the tap leaks")
-    assert "You didn't tell me these" in t.reply and "Verma" in t.reply and "14" in t.reply
+    assert "You didn't tell me these" in t.reply and "Verma" in t.reply
+    assert "14 March" not in t.reply and "by [date]" in next((home / "Documents").glob("Note*")).read_text()      # a made-up date is a blank
+
+
+@pytest.mark.parametrize("said, wrote, is_", [
+    ("two days of leave", "from 12 January to 13 January 2027", "from [date] to [date]"),
+    ("two days of leave", "on Monday, March 3rd, 2027", "on [date]"),
+    ("leave on 5 and 6 January 2027", "on Tuesday, 5 January and January 6th, 2027", "on Tuesday, 5 January and January 6th, 2027"),
+    ("leave on 5 January 2027", "on Friday, 5 January 2027", "on [date]"),               # it is a Tuesday
+    ("two days of leave", "I may be away. In March we march.", "I may be away. In March we march."),
+])
+def test_dates_the_user_never_said(said, wrote, is_):
+    assert Writer.without_made_up_dates(wrote, said) == is_
+
+
+def test_a_made_up_story_is_quoted_back():
+    letter = "Dear [name],\n\nThe tap leaks. I have tried to fix it myself using a wrench. The reason is [reason].\n\nThank you."
+    assert Writer.untold(letter, "Write a letter to my landlord that the tap leaks") == ["I have tried to fix it myself using a wrench."]
+    assert Writer.untold("I need leave because my sister is getting married.", "leave because my sister is getting married") == []
+
+
+def test_where_a_letter_goes_is_not_in_the_letter(rig, home):
+    o = rig([text("Dear [name],\n\nMay we move the exam?\n\nThank you.")])
+    o.handle("Write an email to my professor asking to move the exam and save it as exam.txt")
+    assert (home / "Documents/exam.txt").is_file() and "exam.txt" not in json.dumps(o.llm.calls[-1]["messages"])
 
 
 def test_write_never_replaces_a_named_file(rig, home):

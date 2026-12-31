@@ -86,6 +86,17 @@ def _readback(a: dict, result) -> tuple[bool, str]:
     return f["status"] in ("working",), f"{f['title']} is now {f['status'].replace('_', ' ')}"
 
 
+def _say(d: dict, command: str) -> str | None:
+    if "parts" not in d:
+        return None
+    bad = [p for p in d["parts"] if p["status"] not in ("working", "ok", "off")]
+    if d["all_working"]:
+        return f"Yes, everything AIRUX Drivers checked works: {', '.join(p['part'] for p in d['parts'])}." if d["parts"] else None
+    if not bad:
+        return None
+    return "Not everything: " + " ".join(f"{p['part']}: {p['status']}. {p['detail']}" + (f" AIRUX Drivers can fix it ({p['fix_available']})." if p.get("fix_available") else "") for p in bad[:4])
+
+
 def register(reg) -> None:
     reg.add(Tool("hardware", "system",
                  "AIRUX Drivers: whether this computer's hardware works (Wi-Fi, Ethernet, Bluetooth, graphics, "
@@ -95,4 +106,4 @@ def register(reg) -> None:
                               enum=["status", "check", "fix"]),
                   "category": S("which part, for check and fix (not needed for status)", enum=CATS)},
                  ["action"], hardware, _risk, readback=_readback,
-                 changes_state=lambda a: a.get("action") == "fix"))
+                 changes_state=lambda a: a.get("action") == "fix", say=_say))

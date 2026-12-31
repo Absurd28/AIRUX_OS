@@ -21,6 +21,7 @@ inc="$B/config/includes.chroot"
 mkdir -p "$inc/usr/share/backgrounds/airux" "$inc/usr/share/plymouth/themes/airux" \
          "$inc/usr/share/icons/hicolor/256x256/apps"
 rsvg-convert -w 1920 -h 1080 "$BR/airux-wallpaper.svg" -o "$inc/usr/share/backgrounds/airux/airux-wallpaper.png"
+install -Dm644 "$inc/usr/share/backgrounds/airux/airux-wallpaper.png" "$inc/usr/share/wallpapers/AIRUX/contents/images/1920x1080.png"
 rsvg-convert -w 1920 -h 1080 "$BR/airux-splash.svg" -o "$inc/usr/share/plymouth/themes/airux/splash.png"
 rsvg-convert -w 18 -h 18 "$BR/plymouth/airux/dot.svg" -o "$inc/usr/share/plymouth/themes/airux/dot.png"
 cp "$BR/plymouth/airux/airux.plymouth" "$BR/plymouth/airux/airux.script" "$inc/usr/share/plymouth/themes/airux/"

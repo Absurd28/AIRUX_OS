@@ -177,6 +177,12 @@ def arxiv_search(query: str, max_results: int = 5) -> dict:
     return {"query": query, "source": ARXIV_API, "papers": papers}
 
 
+def _papers_say(d: dict, command: str) -> str:
+    if not d["papers"]:
+        return f"I'm not sure. arXiv has nothing for {d['query']}."
+    return f"arXiv has these on {d['query']}:\n" + "\n".join(f"- {p['title']} ({p['authors'][0] if p['authors'] else 'no author'}, {p['published'][:4]}): {p['url']}" for p in d["papers"])
+
+
 class _TextExtractor(html.parser.HTMLParser):
     SKIP = {"script", "style", "noscript", "svg", "head"}
 
@@ -353,7 +359,7 @@ def register(reg: Registry, pool=None, llm=None) -> None:
                  make_summarize(llm), entities=lambda a: [exists_path(a["path"], "document")], untrusted=True))
     reg.add(Tool("arxiv_search", A, "search arXiv for papers (sends the query to arxiv.org)",
                  {"query": S("search terms"), "max_results": I("how many", 1, 25)}, ["query"], arxiv_search,
-                 frozenset({Risk.SEND_OFF}), untrusted=True))
+                 frozenset({Risk.SEND_OFF}), untrusted=True, say=_papers_say))
     reg.add(Tool("fetch_page", A, "read the text of a web page (contacts that website)",
                  {"url": S("http or https address"), "max_chars": I("limit", 500, 50000)}, ["url"], fetch_page,
                  frozenset({Risk.SEND_OFF}), untrusted=True))

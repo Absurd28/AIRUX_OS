@@ -428,16 +428,25 @@ def _speakable(key: str, value) -> str:
     return f"{key.replace('_', ' ')}: {value}"
 
 
+def in_words(v) -> str:
+    """A list or a table from a tool as somebody would read it out: no brackets, quotes or field marks."""
+    if isinstance(v, dict):
+        return ", ".join(_speakable(str(k), in_words(x)) if i or isinstance(x, (dict, list, int, float)) else str(x) for i, (k, x) in enumerate(v.items()) if x not in (None, "", [], {}))
+    if isinstance(v, list):
+        return ("; " if any(isinstance(x, dict) for x in v) else ", ").join(in_words(x) for x in v) or "none"
+    return str(v)
+
+
 def compact(obj, limit: int = 500) -> str:
     """Short human rendering of a tool result for fallback replies."""
     if isinstance(obj, dict):
         parts = []
         for k, v in obj.items():
             if isinstance(v, (dict, list)):
-                v = json.dumps(v, default=str)
+                v = in_words(v)
                 v = v if len(v) < 160 else v[:160] + "..."
             parts.append(_speakable(str(k), v))
         s = "; ".join(parts)
     else:
-        s = str(obj)
+        s = in_words(obj) if isinstance(obj, (dict, list)) else str(obj)
     return s if len(s) <= limit else s[:limit] + "..."

@@ -417,3 +417,10 @@ def test_small_talk_stays_small_talk(home, tmp_path):
     for command in ("Have a nice day!", "I told my friends about you, they love you", "How are you?"):
         orch, _, _ = make(home, tmp_path, [{"chat": "greeting"}])
         assert not orch.handle(command).runs, command
+
+
+def test_an_order_to_write_is_no_reminder(home, tmp_path):
+    script = [route("assistant", "remind"), call("add_reminder", text="Write to the landlord", when="tomorrow 16:00")]
+    orch, _, executed = make(home, tmp_path, script)
+    turn = orch.handle("Write my landlord a few lines about the tap tomorrow")
+    assert turn.kind == "ask" and executed == [] and "write it as a file" in turn.reply

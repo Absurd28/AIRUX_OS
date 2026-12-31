@@ -159,3 +159,13 @@ def test_the_date_of_a_page_is_no_finding():
                                         ("You must clean the filter.", True), ("Mira Tolland owns the house.", False), ("CorvidOS 9 came out on 3 November 2026.", False)])
 def test_what_sounds_like_a_request_is_asked_about(text, asked):
     assert bool(researcher._TOLD.search(text)) == asked
+
+
+def test_a_number_that_stands_far_from_the_rest_is_found():
+    many = "Berners-Lee invented the World Wide Web. " * 1 + " ".join(f"Tim Berners-Lee, who invented the World Wide Web, said thing {w} there." for w in "alpha beta gamma delta epsilon zeta eta theta iota kappa".split()) + " Nothing of note." * 200
+    year = " Berners-Lee wrote the first proposal at CERN in 1989. Then he went on."
+    claim = "Tim Berners-Lee invented the World Wide Web while working at CERN in 1989."
+    assert claims.problem(claim, [many + year]) == ""
+    assert claims.problem(claim, ["Tim Berners-Lee invented the World Wide Web.", many + year]) == ""        # a short source doesn't hide the long one
+    claim = claim.replace("while working at CERN ", "")
+    assert claims.problem(claim, [many + " The Berlin Wall fell in 1989."]) == "a number is not in the source"  # a year of something else is no proof

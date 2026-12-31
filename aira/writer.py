@@ -5,10 +5,12 @@ the result with what the user said, in code, and lists whatever slipped in.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import re
 
 from . import guard, names
+from .claims import content_words, sentences
 from .llm import LLM
 
 LETTER = """You write documents for {name}. Give only the document itself, with nothing before or after it.
@@ -19,6 +21,18 @@ LETTER = """You write documents for {name}. Give only the document itself, with 
   blank in square brackets, such as [manager's name] or [start date]. Only if {name} leaves the reason to you ("any
   reason you like"), choose a simple, common one.
 - A letter from {name} ends with that name. Today is {today}; use today's date only at the top of a letter."""
+# said with the request, where a small model minds it more than among the rules
+ONLY_SAID = "\n\nIf no reason was said, write [reason] and make none up."
+NO_DATE = " No date was said, so write [start date] or [date] where one is needed."
+_NEEDS_DATE = re.compile(r"\b(?:leave|days?|weeks?|dates?|holidays?|off|move|postpone|meet\w*|appointment|visit|event|invit\w+)\b", re.I)
+# "a letter to my landlord that the tap leaks": told no more than that, a small model fills the page with a story
+BRIEFLY = " Keep the letter to two to four short sentences between the greeting and the closing. Say only what was said above: nothing about what happened before, what was tried, or how work is covered."
+_LONGER = re.compile(r"\b(?:long|longer|detailed|full|words|paragraphs?|pages?|cover letter|job application|recommendation|reference)\b", re.I)
+_MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+_DATE = re.compile(rf"\b(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,?\s+)?(?:the\s+)?(?:\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}|{_MONTH}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?)\b(?:,?\s+\d{{4}}\b)?"
+                   r"|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\b(?:next\s+|this\s+|coming\s+)?(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b")
+_STORY = re.compile(r"\b(?:due to|because|owing to|on account of|unfortunately|unforeseen|conflicts? with|(?:personal|family) (?:matter|reason|commitment|appointment|emergency)|for (?:several|many|some|a few|the (?:last|past)) (?:\w+ )?(?:days|weeks|months)"
+                    r"|(?:I|we)(?:'ve| have| had) (?:already |also |just |since )?(?!attached|enclosed|to\b)(?:\w+ed|made|spoken|written|found|taken|been|done|given|sent)\b|(?:has|have) (?:caused|been (?:causing|affecting)))\b|\bcausing\b|\baffecting\b", re.I)
 TABLE = """You make tables for {name}. Give the column names and the rows.
 - Use only what was said. A value that is needed and was not given is an empty cell. Never invent names or amounts.
 - Numbers are written as plain digits, without units or commas."""
@@ -59,9 +73,44 @@ class Writer:
         return f'What was said, the last line being the request:\n"{said}"{read}\n\nWrite it: {topic}'
 
     def document(self, said: str, topic: str, material: list[str]) -> str:
-        text = self._ask(LETTER, self._request(said, topic, material), None, 1100)
+        short = re.search(r"\b(?:letter|e-?mail|application)\b", topic, re.I) and len(topic.split()) < 25 and not material and not _LONGER.search(f"{topic} {said.splitlines()[-1] if said else ''}")
+        text = self._ask(LETTER, self._request(said, topic, material) + ONLY_SAID
+                         + (NO_DATE if _NEEDS_DATE.search(topic) and not _DATE.search(said) else "") + (BRIEFLY if short else ""), None, 1100)
+        if who := re.search(r"\bto (?:my|our|the) (?!manager\b)([a-z]+)\b", topic):          # the example in the rules is a manager
+            text = re.sub(r"\[manager['’]s name\]", f"[{who[1]}'s name]", text, flags=re.I)
         text = re.sub(r"^```\w*\n|\n```$", "", text)
         return re.sub(r"\*\*(.+?)\*\*", r"\1", text).strip()
+
+    @staticmethod
+    def without_made_up_dates(text: str, said: str) -> str:
+        """A date the user never said becomes a blank. Today's may stand at the top, and the weekday of a day they said is right."""
+        today = dt.date.today()
+        known = {w.lower().lstrip("0") for w in re.findall(r"\d+|[^\W\d_]+", said)} | {str(today.year), str(today.year + 1)}
+        months = {f"{dt.date(2000, i, 1):%b}".lower(): i for i in range(1, 13)}
+        for month in {w[:3] for w in known if re.fullmatch(_MONTH, w, re.I)}:
+            year = next((int(w) for w in known if re.fullmatch(r"20\d\d", w) and w in said), today.year + (months[month] < today.month))
+            for day in {int(w) for w in known if w.isdigit() and 0 < int(w) < 32}:
+                with contextlib.suppress(ValueError):
+                    known.add(f"{dt.date(year, months[month], day):%A}".lower())
+            known.add(month)
+
+        def keep(m: re.Match) -> str:
+            ws = [w.lower().lstrip("0") for w in re.findall(r"\d+|[^\W\d_]{3,}", m[0]) if w.lower() not in ("the", "next", "this", "coming")]
+            if {str(today.day), f"{today:%B}".lower()} <= set(ws) or m[0] in (today.isoformat(), f"{today:%d/%m/%Y}"):
+                return m[0]
+            return m[0] if all(w in known or w[:3] in known and w[:3] in months for w in ws) else "[date]"
+        return _DATE.sub(keep, text)
+
+    @staticmethod
+    def untold(text: str, said: str) -> list[str]:
+        """Sentences that tell a story or give a reason the user never told: "I have tried to fix it myself", "due to a personal matter"."""
+        know, out = content_words(said), []
+        for s in sentences(re.sub(r"^\s*(?:#|subject\s*:).*$", "", text, flags=re.M | re.I)):
+            told = re.sub(r"\[[^\]]*\]", " ", s)
+            new = content_words(told) - know
+            if _STORY.search(told) and not re.search(r"\[reason\]", s, re.I) and len(new) > 0.6 * len(content_words(told)):
+                out.append(s)
+        return out
 
     def rewrite(self, text: str, how: str) -> str:
         """The same text another way: "make it shorter". "" if it would hold something the old one did not."""

@@ -28,6 +28,9 @@ NAMES_FILE = re.compile(r"\b(?:called|named|name it|call it)\b|\w(?:\.| dot )(?:
 # "write about the projects I told you": then AIRA's own notes are what to write from
 FROM_NOTES = re.compile(r"\b(?:my|the|these|those|all) (?:\w+ )?(?:projects?|ideas?)\b|\b(?:projects?|ideas?) (?:that )?(?:i|you)\b|\babout me\b|"
                         r"\byou (?:\w+ )?(?:know|saved|stored|noted|remember)\b|\bi (?:\w+ )?(?:told|gave) you\b", re.I)
+# "and save it as leave.pdf", "as a PDF on my desktop": where it goes, not what it says
+KEEP = re.compile(r"[\s,]*(?:\b(?:and|then)\s+)*\b(?:(?:save|store|keep|put|name|call)\s+(?:it|that|this)\b|(?:as|in|into)\s+(?:an?\s+)?(?:pdf|word|docx|text|txt)\b|"
+                  r"(?:called|named)\s+\S+\.\w{3,4}\b).*$", re.I | re.S)
 ADDING = re.compile(r"^\W*(?:(?:please|also|and|now|then|can you|could you|i want you to|aira)\W+)*(?:add|put|include|append)\b", re.I)
 
 
@@ -95,7 +98,9 @@ def register(reg: Registry, talk: Talk, trash) -> None:
                 data = documents.table(t["columns"], t["rows"], kind)
                 size = f"{len(t['rows'])} row{'s' * (len(t['rows']) != 1)}"
             else:
-                text = talk.writer.document(talk.user_words, topic, material)
+                only = KEEP.sub("", talk.said).strip()      # the writer would put "save it as exam.txt" into the letter
+                text = talk.writer.document("\n".join([*talk.before, only if len(words(only)) > 1 else talk.said]), topic, material)
+                text = talk.writer.without_made_up_dates(text, "\n".join([talk.user_words, *material]))
                 if len(text) < 20:
                     raise ToolError("nothing sensible came out, so I made no file")
                 data, size = make(text, kind), f"{len(text.split())} words"
@@ -111,6 +116,8 @@ def register(reg: Registry, talk: Talk, trash) -> None:
         note = "It's a draft, so please read it before you use it."
         if blanks:
             note += f" To fill in: {', '.join(blanks[:6])}."
+        if untold := talk.writer.untold(text, "\n".join([talk.user_words, *material])):
+            note += f" You didn't say this, so change it if it isn't true: {'; '.join(chr(34) + truncate(s, 160) + chr(34) for s in untold[:2])}."
         if made_up:
             note += f" You didn't tell me these, so check them: {', '.join(made_up[:6])}{' and more' if len(made_up) > 6 else ''}."
         return {"file": short(p), "size": size, "starts_with": truncate(text, 200), "note": note, "sha": digest(data)}

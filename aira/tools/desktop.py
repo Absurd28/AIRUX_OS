@@ -8,17 +8,23 @@ from __future__ import annotations
 import datetime as dt
 import fnmatch
 import os
+import re
 import shutil
 import subprocess
+import time
 import urllib.parse
+from dataclasses import dataclass
 from pathlib import Path
 
 from .. import documents
 from ..changes import remembered
+from ..desk.client import DeskError, desk
 from .base import (I, Registry, Risk, S, Tool, ToolError, exists_dir, exists_path, expand, parent_dir, run,
                    truncate)
+from .match import ALIASES, norm
 
 TEXT_LIMIT = 20000
+OPENS_IN = 25.0               # seconds an app gets to show its window: the first start after a boot is slow
 APP_DIRS = [Path("/usr/share/applications"), Path("/usr/local/share/applications"),
             Path.home() / ".local/share/applications"]
 
@@ -56,6 +62,17 @@ def find_files(pattern: str, root: str = "~", max_results: int = 50) -> dict:
                 if len(hits) >= max_results:
                     return {"root": str(base), "pattern": pat, "matches": hits, "truncated": True}
     return {"root": str(base), "pattern": pat, "matches": hits, "truncated": False}
+
+
+def _found_say(d: dict, command: str) -> str:
+    hits, home = d["matches"], str(Path.home())
+    shown = [f"~{h[len(home):]}" if h.startswith(home + "/") else h for h in hits]
+    what = d["pattern"].strip("*")
+    if not hits:
+        return f"I couldn't find anything called {what} in {'your home folder' if d['root'] == home else d['root']}."
+    if len(hits) == 1:
+        return f"I found it: {shown[0]}"
+    return f"I found {len(hits)}{' or more' if d['truncated'] else ''} for {what}:\n" + "\n".join(f"- {s}" for s in shown[:8]) + (f"\nand {len(hits) - 8} more" if len(hits) > 8 else "")
 
 
 def read_file(path: str, max_chars: int = 8000) -> dict:
@@ -134,19 +151,44 @@ def delete_path(path: str) -> dict:
     return {"deleted": str(p), "trash_location": str(t / "files" / name), "restorable": True}
 
 
+@dataclass(frozen=True)
+class App:
+    """A launcher (.desktop file) on this machine."""
+    entry: Path
+    name: str = ""
+    kind: str = ""                # what it is, in its own words: "File Manager"
+    program: str = ""             # the executable it starts
+    hidden: bool = False
+
+
+def _app(f: Path) -> App:
+    text = f.read_text(errors="replace").split("\n[Desktop Action", 1)[0]
+    of = lambda key: m[1].strip() if (m := re.search(rf"^{key}=(.*)$", text, re.M)) else ""
+    start = next((w for w in of("Exec").replace('"', "").split() if w != "env" and "=" not in w), "")
+    return App(f, of("Name") or f.stem, of("GenericName"), os.path.basename(start), of("NoDisplay").lower() == "true")
+
+
+def find_app(name: str) -> App | None:
+    """The installed application this name means: its own name, a word everybody uses for it ("the file manager"), or
+    what it says it is, if no other one says the same."""
+    want = norm(name.lower().removesuffix(".desktop"))
+    if not want:
+        return None
+    apps = [_app(f) for d in APP_DIRS if d.is_dir() for f in sorted(d.glob("*.desktop"))]
+    shown = [a for a in apps if not a.hidden]
+    squeezed = lambda t: norm(t).replace(" ", "")
+    for said in dict.fromkeys((want, ALIASES.get(want, want))):
+        for fits in (lambda a: a.entry.stem.lower() == name.lower().removesuffix(".desktop") or a.entry.stem.lower() == said,
+                     lambda a: squeezed(a.name) == said.replace(" ", "")):
+            if hit := next((a for a in (*shown, *apps) if fits(a)), None):
+                return hit
+    alike = {a.name: a for a in shown if a.kind and norm(a.kind) == want}
+    return next(iter(alike.values())) if len(alike) == 1 else None
+
+
 def _find_desktop_entry(name: str) -> Path | None:
-    want = name.lower().removesuffix(".desktop")
-    for d in APP_DIRS:
-        if not d.exists():
-            continue
-        for f in d.glob("*.desktop"):
-            if f.stem.lower() == want:
-                return f
-        for f in d.glob("*.desktop"):
-            for line in f.read_text(errors="replace").splitlines():
-                if line.startswith("Name=") and line[5:].strip().lower() == want:
-                    return f
-    return None
+    app = find_app(name)
+    return app.entry if app else None
 
 
 def _launch_command(entry: Path, target: str = "") -> list[str]:
@@ -163,8 +205,28 @@ def _launch_command(entry: Path, target: str = "") -> list[str]:
     raise ToolError("no way to start applications here (gtk-launch, kioclient or gio is needed)")
 
 
+_started: dict[int, tuple[subprocess.Popen, set[str] | None]] = {}     # what was started, and the windows there were before
+
+
+def _windows() -> list | None:
+    """The open windows, or None where there is no desktop to ask."""
+    try:
+        return desk.windows()
+    except DeskError:
+        return None
+
+
+def _app_settle(a: dict) -> dict:
+    """The app's real name; and the app itself is no file to open with it."""
+    app, target = find_app(a["name"]), a.get("target", "")
+    if target and norm(target) in {norm(a["name"]), norm(app.name) if app else ""}:
+        target = ""
+    return {**a, "name": app.name if app else a["name"], **({"target": target} if "target" in a else {})}
+
+
 def open_app(name: str, target: str = "") -> dict:
-    entry = _find_desktop_entry(name)
+    app = find_app(name)
+    entry = app.entry if app else None
     exe = None if entry else shutil.which(name)
     if entry is None and exe is None:
         raise ToolError(f"no installed application called {name!r}")
@@ -176,8 +238,10 @@ def open_app(name: str, target: str = "") -> dict:
         cmd = _launch_command(entry, target)
     else:
         cmd = [exe] + ([target] if target else [])
+    before = _windows()
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    return {"launched": entry.stem if entry else exe, "pid": proc.pid, "target": target or None}
+    _started[proc.pid] = proc, None if before is None else {w.id for w in before}
+    return {"launched": app.name if app else name, "program": app.program if app else os.path.basename(exe), "pid": proc.pid, "target": target or None}
 
 
 def clipboard(action: str, text: str = "") -> dict:
@@ -240,12 +304,41 @@ def _app_entities(a: dict) -> list:
     return out
 
 
+def _runs(program: str) -> bool:
+    for p in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            words = p.read_bytes().split(b"\0")[:2]           # a script is the second word, after its interpreter
+        except OSError:
+            continue
+        if any(os.path.basename(w.decode(errors="replace")) == program for w in words):
+            return True
+    return False
+
+
 def _app_readback(a: dict, result) -> tuple[bool, str]:
-    import time
+    """Open means that a window of it is there. The process that was started says little: it is often only a launcher, which
+    ends at once whether the app came up or not."""
+    name, program = result["launched"], result["program"]
+    proc, before = _started.pop(result["pid"], (None, None))
+    mine = lambda w: w.app == name or bool(program) and w.program == program.lower()
+    end = time.monotonic() + (OPENS_IN if before is not None else 1.5)
+    while before is not None:
+        now = [w for w in _windows() or [] if mine(w)]
+        if any(w.id not in before for w in now):
+            return True, f"{name} is open"
+        code = proc.poll() if proc else 0
+        if code:
+            return False, f"{name} did not start"
+        # an app that has only one window shows that one again
+        if any(w.front for w in now) and time.monotonic() > end - OPENS_IN + 4:
+            return True, f"{name} is open, in the window it already had"
+        if time.monotonic() > end:
+            return False, f"I started {name}, but I can't see a window of it"
+        time.sleep(0.4)
     time.sleep(1.0)
-    alive = Path(f"/proc/{result['pid']}").exists()
-    return alive, f"{result['launched']} is running (pid {result['pid']})" if alive else \
-        f"{result['launched']} exited right after starting"
+    if proc is not None and proc.poll() is None or program and _runs(program):
+        return True, f"{name} is running"
+    return False, f"{name} exited right after starting"
 
 
 def _clipboard_readback(a: dict, result) -> tuple[bool, str]:
@@ -314,7 +407,7 @@ def register(reg: Registry, browser_session=None, vault=None) -> None:
     reg.add(Tool("find_files", A, "find files or folders by name pattern under a folder",
                  {"pattern": S("name or glob, e.g. *.pdf or report"), "root": S("folder to search, default ~"),
                   "max_results": I("limit", 1, 500)}, ["pattern"], find_files,
-                 entities=lambda a: [exists_dir(a["root"])] if a.get("root") else []))
+                 entities=lambda a: [exists_dir(a["root"])] if a.get("root") else [], say=_found_say))
     reg.add(Tool("read_file", A, "read a text file", {"path": S("file path"), "max_chars": I("limit", 1, 20000)},
                  ["path"], read_file, entities=lambda a: [exists_path(a["path"], "file")], untrusted=True))
     reg.add(Tool("write_file", A, "write text to a file (creates it, overwrites it, or appends)",
@@ -332,7 +425,7 @@ def register(reg: Registry, browser_session=None, vault=None) -> None:
     reg.add(Tool("open_app", A, "open an installed application, optionally with a file or URL",
                  {"name": S("application name, e.g. firefox, code, libreoffice"),
                   "target": S("file path or URL to open with it")}, ["name"], open_app,
-                 frozenset({Risk.WRITE}), entities=_app_entities, readback=_app_readback, changes_state=True))
+                 frozenset({Risk.WRITE}), entities=_app_entities, readback=_app_readback, changes_state=True, settle=_app_settle))
     reg.add(Tool("clipboard", A, "get the clipboard text or copy text to it",
                  {"action": S("get or set", enum=["get", "set"]), "text": S("text to copy for set")},
                  ["action"], clipboard,

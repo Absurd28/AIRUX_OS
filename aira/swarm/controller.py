@@ -76,6 +76,10 @@ class LoadController:
         with self._lock:
             self._lat.append(seconds)
 
+    def forget_latency(self) -> None:
+        with self._lock:
+            self._lat.clear()
+
     def median_latency(self) -> float | None:
         with self._lock:
             xs = sorted(self._lat)
