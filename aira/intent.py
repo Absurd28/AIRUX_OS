@@ -48,8 +48,12 @@ NOT_A_NAME = frozenset(
 
 
 def appends_to(args: dict, command: str) -> bool:
-    """The user asked to add to this file, not to write a new one."""
-    if CREATE_FILE.search(command):
+    """The user asked to add to this file, not to write a new one ("append the new results": a file that is there is no new one)."""
+    try:
+        there = expand(args["path"]).exists()
+    except ToolError:
+        there = False
+    if CREATE_FILE.search(command) and not there:
         return False
     name = re.escape(Path(args["path"].rstrip("/")).name)
     return bool(APPEND.search(command) or re.search(rf"\badd\b.+\bto\s+(?:\w+\s+){{0,3}}\S*{name}", command, re.I | re.S))
@@ -306,6 +310,8 @@ def question(tool: Tool, args: dict, command: str, steps=()) -> str | None:
         if missing:
             from .guard import entity_question
             return entity_question([("file", args["path"])])
+        # the model asked to replace the file; the order was to add to it
+        return f"That would replace everything in {args['path']}. Should I add it to the end of the file instead?"
     if tool.name in ("write_file", "document") and (m := MOVED.match(command)):
         from .guard import entity_question          # a file made up in place of the one to be renamed
         return entity_question([("path", m["source"])]) if not expand(m["source"]).exists() else f"Should I {m['do'].lower()} {m['source']}, and make no new file?"

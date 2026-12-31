@@ -17,6 +17,11 @@ The phase each issue was found in is in brackets.
 - A second screen (a monitor or the phone) showed KDE's wallpaper.
 - "Open AIROX Code and put it on the left" opened it and then didn't know its window. Two apps can now be put side by side in one sentence.
 - A question asked while the model was still loading, just after the computer started, got a technical error; AIRA waits for it now.
+- **On an installed PC, AIRA could not install, update or remove an app, or list containers.** Packages her commands need were not in
+  the image: PackageKit's `pkcon`, and `newuidmap` for Podman. The live system hid the first one, because `sudo` asks for no password
+  there. On an installed 0.2, this puts it right: `sudo apt install packagekit-tools uidmap passt`.
+- "Append 'x' to ~/file.txt" could be read as replacing the file. The question before it did say "replace", but the order was to add.
+  Such an order is now read by code, and AIRA asks when the model still wants to replace the file.
 - "Share the app" handed out an earlier, test-signed build of the phone app (see AIROX Connect below).
 
 ## Not built or cut
@@ -249,6 +254,12 @@ The phase each issue was found in is in brackets.
 
 ## Tools
 
+- **A file name that looks like a web address can be read as one.** "Make a table of parts.csv as an Excel file" is taken as the
+  page https://parts.csv; AIRA asks before opening it, so say no. "Convert parts.csv to Excel" works.
+- **After an update the 2B model can say "already up to date"** about the version it has just installed. The "Verified" line under the
+  answer is right.
+- **NEOX in a side-by-side order is not read by code.** "Open Dolphin on the left and Kate on the right" works with ordinary apps;
+  the same sentence with NEOX is left to the language model.
 - **The web search uses DuckDuckGo,** which sometimes answers with a bot check. AIRA reports it
   plainly. [6]
 - **Tested only with stand-ins:** Claude Code, Spotify, Visual Studio Code, Antigravity, Android Studio

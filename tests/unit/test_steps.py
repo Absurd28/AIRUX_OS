@@ -211,6 +211,8 @@ def test_the_model_cannot_write_a_file_in_place_of_a_rename(home):  # noqa: F811
     ("Forget everything you know about my old flat", "forget", {"topic": "my old flat"}),
     ("Add the line call the lab to the end of ~/notes/ideas.txt.", "write_file", {"path": "~/notes/ideas.txt", "content": "call the lab", "append": True}),
     ('Append "buy milk" to the bottom of the file ~/list.txt', "write_file", {"path": "~/list.txt", "content": "buy milk", "append": True}),
+    ("Append 'second line' to ~/Documents/b.txt", "write_file", {"path": "~/Documents/b.txt", "content": "second line", "append": True}),
+    ("Add the line second line to ~/Documents/b.txt", "write_file", {"path": "~/Documents/b.txt", "content": "second line", "append": True}),
 ])
 def test_plain_requests_need_no_model(command, tool, args):
     (_, got, with_), = steps.read(command, NOW).calls
@@ -219,10 +221,30 @@ def test_plain_requests_need_no_model(command, tool, args):
 
 @pytest.mark.parametrize("command", [
     "Remember that I like tea and open the browser", "Do you remember that song?", "Remember to call mum at six", "Forget it", "Forget what I said about it",
-    "Forget about the meeting", "Forget everything about me", "Add milk to my shopping list", "Do you remember that I like tea?"])
+    "Forget about the meeting", "Forget everything about me", "Add milk to my shopping list", "Add a table to ~/notes.md", "Do you remember that I like tea?"])
 def test_other_requests_go_on_to_the_model(command):
     r = steps.read(command, NOW)
     assert r is None or not {c[1] for c in r.calls} & {"remember", "forget", "write_file"}, command
+
+
+def test_an_order_to_add_never_replaces_the_file(home):  # noqa: F811
+    from aira import intent
+    write = Tool("write_file", "desktop", "", {}, [], lambda: None)
+    (home / "a.txt").write_text("keep me")
+    args, said = {"path": "~/a.txt", "content": "new"}, "Append the new results to ~/a.txt"
+    assert "replace everything" in intent.question(write, args, said)
+    assert intent.question(write, {**args, "append": True}, said) is None
+    assert intent.question(write, args, "Overwrite ~/a.txt with the text new") is None
+
+
+def test_the_image_has_what_aira_calls():
+    """0.2 had PackageKit without pkcon and Podman without newuidmap: no app could be installed and no container listed."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    names = (root / "image/live-build/config/package-lists/airux.list.chroot").read_text().split()
+    deb = (root / "scripts/build_deb.sh").read_text()
+    for p in ("packagekit-tools", "uidmap", "passt"):
+        assert p in names and p in deb, p
 
 
 def test_an_added_line_gets_a_line_of_its_own(home, tmp_path):

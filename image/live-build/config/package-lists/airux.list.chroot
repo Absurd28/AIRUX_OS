@@ -185,6 +185,7 @@ xclip
 libnotify-bin
 poppler-utils
 packagekit
+packagekit-tools
 polkitd
 
 # --- developer and research toolchain
@@ -195,4 +196,6 @@ jupyter-notebook
 git
 build-essential
 podman
+uidmap
+passt
 texlive-latex-recommended

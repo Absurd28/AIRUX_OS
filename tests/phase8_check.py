@@ -77,11 +77,13 @@ def common_checks(label: str) -> dict:
         if r["health"].count('"ok"') == 2:
             break
         time.sleep(5)
+    # without these AIRA installs no app and lists no container (missing in 0.2; the live system's free sudo hid it)
+    r["helpers"] = sh("command -v pkcon newuidmap pasta")["out"].split()
     print(f"== {label}")
     for k, v in r.items():
         print(f"{k}: {v}")
     ok = ("AIRUX" in r["os_release"] and r["packages"].count("install ok installed") == 2
-          and all(v == "active" for v in r["services"].values()) and r["health"].count('"ok"') == 2)
+          and all(v == "active" for v in r["services"].values()) and r["health"].count('"ok"') == 2 and len(r["helpers"]) == 3)
     return {"ok": ok, **r}
 
 

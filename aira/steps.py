@@ -308,6 +308,9 @@ DELETE = re.compile(START + r"(?:delete|remove|trash|throw away|erase|get rid of
                     rf"(?:(?P<path>(?:~|/)[^\s,;\"']*[^\s,;\"'.?!])|(?P<name>\w[\w.()-]*\.\w{{1,5}})\s+(?:in|from|on|inside)\s+(?:my\s+|the\s+)?{_FOLDER}(?:\s+folder)?)" + END, re.I)
 ADD_LINE = re.compile(START + r"(?:add|append)\s+(?:the\s+(?:line|text|words?)\s+)?(?P<q>[\"“'‘])?(?P<text>.+?)(?(q)[\"”'’])\s+(?:to|at)\s+the\s+(?:end|bottom)\s+of\s+(?:the\s+file\s+)?"
                       r"(?P<path>(?:~|/)[^\s,;\"']*[^\s,;\"'.?!])" + END, re.I)
+# without "the end of", only where the text is plainly text: quoted, or called a line ("add a table to ~/x.md" is the model's work)
+ADD_TEXT = re.compile(START + r"(?:add|append)\s+(?:the\s+(?:line|text|words?)\s+(?P<q>[\"“'‘])?|(?P<q2>[\"“'‘]))(?P<text>.+?)(?(q)[\"”'’])(?(q2)[\"”'’])\s+to\s+"
+                      r"(?:the\s+file\s+)?(?P<path>(?:~|/)[^\s,;\"']*[^\s,;\"'.?!])" + END, re.I)
 
 
 def _own_line(path: str) -> str:
@@ -330,7 +333,7 @@ def files(command: str, now: dt.datetime) -> Read | None:
     if m := DELETE.match(command):
         at = (m["at"] or "home").capitalize()
         return Read((("desktop", "delete_path", {"path": m["path"] or f"~/{'' if at == 'Home' else at + '/'}{m['name']}"}),), why="read by code")
-    if m := ADD_LINE.match(command):
+    if m := ADD_LINE.match(command) or ADD_TEXT.match(command):
         return Read((("desktop", "write_file", {"path": m["path"], "content": _own_line(m["path"]) + m["text"].strip(), "append": True}),), why="read by code")
     if m := FOLDER.match(command):
         at = (m["at"] or "home").capitalize()
