@@ -78,7 +78,7 @@ def common_checks(label: str) -> dict:
             break
         time.sleep(5)
     # without these AIRA installs no app and lists no container (missing in 0.2; the live system's free sudo hid it)
-    r["helpers"] = sh("command -v pkcon newuidmap pasta")["out"].split()
+    r["helpers"] = sh("for c in pkcon newuidmap pasta; do command -v $c; done")["out"].split()
     print(f"== {label}")
     for k, v in r.items():
         print(f"{k}: {v}")
