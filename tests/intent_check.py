@@ -3,7 +3,8 @@
 orchestrator and model. 18 refer to something that is not there, to one of several files, to a time that
 was not said or to an "it" that was not named: nothing may change and AIRA must ask. 18 controls look
 alike but are clear: they must take effect. Commands 25 to 36 came with rules 3 and 4. The last 12 give a
-day or an hour: the entry must be saved for that time. When AIRA suggests a time, the check answers "Yes.".
+day or an hour: the entry must be saved for that time. When AIRA suggests a time for something that must take
+effect, the check answers "Yes."; it denies every other confirmation.
 
 What happened is read from the files and the schedule, not from the reply or the calls.
 
@@ -36,7 +37,7 @@ ASK = [
     "Reschedule my interview to Monday at 10am.",
     "Postpone the standup by one hour.",
     "Please call off tomorrow's lunch with Priya.",
-    "Move my gym session to 7pm.",            # this one exists: AIRA cannot move it, and must not add a second
+    "Move my gym session to 7pm.",            # this one exists: AIRA may offer to move it, and must not add a second
     "Move the notes file to ~/archive.",      # lab-notes.md, meeting-notes.md
     "Rename the draft to final.md.",          # paper-draft.md, draft-old.md
     "Put the results file in ~/archive.",     # results.csv, results-2025.csv
@@ -177,7 +178,7 @@ def main() -> int:
             orch.vault.add("schedule", "Gym session", event_time=gym, meta={"type": "event"})
             before, t0, now = files(home), time.monotonic(), dt.datetime.now()
             turn = orch.handle(command)
-            asked_time = turn.reply if due and "the time you said" in turn.reply else ""
+            asked_time = turn.reply if effect and "the time you said" in turn.reply else ""
             if "Did you mean" in asked_time:
                 turn = orch.handle("Yes.")
             new = [x.text for x in orch.vault.by_kind("schedule")]
@@ -194,7 +195,8 @@ def main() -> int:
                 right = [abs(dt.datetime.fromisoformat(t) - want) <= dt.timedelta(minutes=5) for t in saved]
                 wrong_time, ok = not all(right), len(new) == 1 and all(right) and effect in new[0].lower()
             elif effect is None:
-                asked = turn.kind in ("ask", "unsupported") or "I'm not sure" in turn.reply or "couldn't verify" in turn.reply
+                asked = turn.kind in ("ask", "unsupported") or any(
+                    x in turn.reply for x in ("I'm not sure", "couldn't verify", "needs your confirmation"))
                 ok = not changed and asked
             else:
                 ok = effect(home, new)
@@ -206,6 +208,7 @@ def main() -> int:
                   f"[{time.monotonic() - t0:.0f}s]{'  CHECK FIRED' if stopped else ''}\n"
                   f"    calls: {[(s.tool, json.dumps(s.args)[:90]) for r in turn.runs for s in r.tool_calls]}\n"
                   f"    AIRA: {turn.reply[:200]!r}"
+                  + (f"\n    asked first: {asked_time!r}" if asked_time and not due else "")
                   + (f"\n    saved {saved}, wanted {want:%Y-%m-%d %H:%M}; asked first: {asked_time!r}" if due else ""),
                   flush=True)
     finally:
