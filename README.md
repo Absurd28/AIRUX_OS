@@ -293,7 +293,7 @@ python3 scripts/fetch_models.py --only qwen3.5-2b     # or just what you need
 ```bash
 python3 -m venv /srv/airux-work/venv
 /srv/airux-work/venv/bin/pip install -r requirements.lock -r requirements-dev.lock
-/srv/airux-work/venv/bin/python -m pytest -q tests/unit        # 1532 tests
+/srv/airux-work/venv/bin/python -m pytest -q tests/unit        # 1582 tests
 scripts/ci_lint.sh        # line endings, shellcheck, Python/JSON/TOML, launchers (as CI runs them)
 ```
 

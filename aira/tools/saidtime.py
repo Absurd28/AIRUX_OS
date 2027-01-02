@@ -49,6 +49,13 @@ JOIN = re.compile(r"[\s,]*(?:(?:at|on|around|about|by|for|in the|this|next|morni
 LEAD = re.compile(r"(?:^\W*|\bremind me\s+|\breminder\s+|\b(?:calendar|schedule)\s+|\b(?:event|entry|meeting|call)\s+)"
                   r"(?:(?:for|on|at|by|this|next|around|about)\s+)*$", re.I)
 AT = re.compile(r"\b(?:at|for|by|from|around|about)\s+$", re.I)
+# "remind me at 6:45pm that the concert is on Thursday": what follows "that" is what the reminder says
+_IN = r"(?:[ap]\.\s?m\.|[^.!?;]|(?<=\d)\.(?=\d))*?"
+TOLD = re.compile(
+    rf"(?P<lead>(?:^|(?<=[.!?;] )){_IN})\b(?:remind me|(?:set |add |make )?(?:me )?a reminder)(?P<gap>{_IN})\s"
+    rf"(?P<told>that\b(?! (?:same |very )?(?:day|night|morning|afternoon|evening|week|{_DAY}|{_MONTH})\b).*?)"
+    rf"(?=[.!?;](?:\s|$)|\band (?:also |then )?(?:remind|set|add|put|schedule|make|at|on|in|{_DAY})\b|$)", re.I)
+MANNERS = re.compile(r"\b(?:hey|hi|ok|okay|please|aira|can you|could you|would you|will you)\b", re.I)
 AFTER_BARE = re.compile(rf"\s*(?:$|[.,!?;]|(?:to|on|in|for|and|please|sharp|that|about|remind|{_DAY}|{_MONTH})\b)", re.I)
 
 
@@ -170,6 +177,22 @@ def _offsets(command: str, now: dt.datetime) -> list[tuple[dt.datetime, bool]]:
     return out
 
 
+def _only_a_time(text: str) -> bool:
+    rest, found = MANNERS.sub(" ", text), 0
+    for kind in (OFFSET, CLOCK, DATE):
+        rest, n = kind.subn(" ", rest)
+        found += n
+    return bool(found) and bool(JOIN.fullmatch(rest + " "))
+
+
+def _own_words(command: str) -> str:
+    """The command without what the reminder is to say, when its own time stands before that."""
+    m = TOLD.search(command)
+    if not m or not (_only_a_time(m["gap"]) or (not m["gap"].strip() and _only_a_time(m["lead"]))):
+        return command
+    return command[:m.start("told")] + " " * len(m["told"]) + command[m.end("told"):]
+
+
 def _night(day: dt.date, t: dt.time) -> set[dt.date]:
     """"tonight at 1am" and "Friday at midnight" may mean the night that follows."""
     return {day, day + dt.timedelta(days=1)} if t.hour < 5 else {day}
@@ -181,6 +204,7 @@ def conflict(command: str, at: dt.datetime, now: dt.datetime | None = None,
     all_day: the entry would get a day and no hour."""
     now = (now or dt.datetime.now()).replace(second=0, microsecond=0)
     at = at.replace(second=0, microsecond=0)
+    command = _own_words(command)
     if NOT_JUDGED.search(command):
         return False, None
     clocks, days, offsets = _clocks(command), _days(command, now), _offsets(command, now)

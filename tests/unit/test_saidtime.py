@@ -96,3 +96,33 @@ def test_a_time_the_user_did_not_say_is_a_conflict(command, saved, meant):
 ])
 def test_the_time_in_the_question_reads_back_as_the_same_time(time, words):
     assert spoken(at(time), NOW) == words and from_spoken(words, NOW) == at(time)
+
+
+@pytest.mark.parametrize("command, right, wrong, meant", [
+    # the 2B model saved this one for Thursday at 18:45 on the installed 0.2.2
+    ("Remind me at 6:45pm that the concert is on Thursday.", "2026-12-26 18:45", "2026-12-31 18:45", "2026-12-26 18:45"),
+    ("Remind me at 6:45 p.m. that the concert is on Thursday.", "2026-12-26 18:45", "2026-12-31 18:45", "2026-12-26 18:45"),
+    ("Please remind me tomorrow at 9am that the exam starts at 2pm", "2026-12-27 09:00", "2026-12-27 14:00", "2026-12-27 09:00"),
+    ("At 9am tomorrow remind me that rent is due on Friday.", "2026-12-27 09:00", "2027-01-01 09:00", "2026-12-27 09:00"),
+    ("Set a reminder at 8pm that the shop closes at 9pm on Monday", "2026-12-26 20:00", "2026-12-28 21:00", "2026-12-26 20:00"),
+    ("Remind me in two hours that the train leaves at 11pm", "2026-12-26 16:36", "2026-12-26 23:00", "2026-12-26 16:36"),
+    ("Remind me at 9am that the form is due before Friday.", "2026-12-27 09:00", "2027-01-01 09:00", "2026-12-27 09:00"),
+])
+def test_what_the_reminder_is_to_say_is_not_its_time(command, right, wrong, meant):
+    assert conflict(command, at(right), now=NOW) == (False, None)
+    assert conflict(command, at(wrong), now=NOW) == (True, at(meant))
+
+
+@pytest.mark.parametrize("command, saved", [
+    ("Remind me that the concert is on Thursday at 6:45pm.", "2026-12-31 18:45"),           # no time of its own
+    ("Remind me about the tickets that go on sale on Thursday at 9am.", "2026-12-31 09:00"),
+    ("Remind me at 6pm to call Tom on Thursday.", "2026-12-31 18:00"),                      # may be meant either way
+    ("Remind me at 6pm to call Tom on Thursday.", "2026-12-26 18:00"),
+    ("Remind me at 6pm that Thursday to call Tom.", "2026-12-31 18:00"),
+    ("Remind me at 9am that the rent is due and tomorrow at noon to call Ana.", "2026-12-27 12:00"),
+    ("Remind me at 9pm that the oven is on. Remind me on Monday at 8am to clean it.", "2026-12-28 08:00"),
+    ("My flight is at 6pm, remind me that I have to leave at 4pm.", "2026-12-26 16:00"),
+    ("Remind me to tell Ana that we meet on Monday at 10am.", "2026-12-28 10:00"),
+])
+def test_a_day_that_may_be_the_reminders_own_still_counts(command, saved):
+    assert conflict(command, at(saved), now=NOW) == (False, None)
