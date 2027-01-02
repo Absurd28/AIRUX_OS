@@ -1,7 +1,14 @@
-# AIRUX 0.2.1: known issues
+# AIRUX 0.2.2: known issues
 
-What is known to be missing, weak or untested in 0.2.1. Evaluation numbers are in docs/EVAL.md.
+What is known to be missing, weak or untested in 0.2.2. Evaluation numbers are in docs/EVAL.md.
 The phase each issue was found in is in brackets.
+
+## Fault of 0.2 and 0.2.1 that 0.2.2 fixes
+
+- **A reminder or event could be saved for a time you didn't say.** AIRA compares the time the model wrote with your own words and asks
+  when they differ. 0.2 taught her reminders to read more ways of writing a time, but not that check, so a wrong time in a
+  newer form went through: for "9pm tomorrow" the model sometimes writes today's date, and that was saved. Both now read times the
+  same way, and a time that is only half understood becomes a question. Until you update, look at the time AIRA repeats back.
 
 ## Faults of 0.2 that 0.2.1 fixes
 

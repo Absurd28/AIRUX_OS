@@ -301,7 +301,7 @@ scripts/ci_lint.sh        # line endings, shellcheck, Python/JSON/TOML, launcher
 
 ```bash
 sudo bash scripts/build_deb.sh      # -> /srv/airux-work/build/deb/*.deb
-sudo bash scripts/build_iso.sh      # -> /srv/airux-work/build/iso/airux-0.2.1-amd64.hybrid.iso
+sudo bash scripts/build_iso.sh      # -> /srv/airux-work/build/iso/airux-0.2.2-amd64.hybrid.iso
 ```
 
 **7. Try it in a window, or test the image in QEMU (optional)**
@@ -448,5 +448,5 @@ AIRUX's own code is released under the **[MIT License](LICENSE)**. Bundled third
 in **[LICENSES.md](LICENSES.md)**.
 
 <div align="center">
-<sub>Built by <a href="https://github.com/Absurd28">Aryan Mitra</a> · AIRUX 0.2.1</sub>
+<sub>Built by <a href="https://github.com/Absurd28">Aryan Mitra</a> · AIRUX 0.2.2</sub>
 </div>

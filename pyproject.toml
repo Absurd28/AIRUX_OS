@@ -1,6 +1,6 @@
 [project]
 name = "aira"
-version = "0.2.1"
+version = "0.2.2"
 description = "AIRA (Adaptive Intelligent Research Assistant) for AIRUX"
 requires-python = ">=3.11"
 dependencies = []  # runtime deps are pinned in requirements.lock as phases add them

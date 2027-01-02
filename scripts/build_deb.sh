@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${AIRA_VERSION:-0.2.1}"
+VERSION="${AIRA_VERSION:-0.2.2}"
 WORK="${AIRUX_WORK:-/srv/airux-work}"
 OUT="$WORK/build/deb"
 STAGE="$OUT/aira"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the AIRUX 0.2.1 ISO with live-build into $AIRUX_WORK/build/iso. Run as root on Debian 13,
+# Build the AIRUX 0.2.2 ISO with live-build into $AIRUX_WORK/build/iso. Run as root on Debian 13,
 # after scripts/build_deb.sh. The package cache in build/iso/cache is kept between builds.
 set -euo pipefail
 
@@ -37,7 +37,7 @@ mkdir -p "$B/config/bootloaders"
 cp -a /usr/share/live/build/bootloaders/grub-pc /usr/share/live/build/bootloaders/syslinux "$B/config/bootloaders/"
 cp "$BR/airux-bootmenu.svg" "$B/config/bootloaders/splash.svg"
 sed -i 's/^set default=0$/set default=0\nset timeout=5/' "$B/config/bootloaders/grub-pc/config.cfg"
-sed -i 's/^title-text:.*/title-text: "AIRUX 0.2.1"/' "$B/config/bootloaders/grub-pc/live-theme/theme.txt"
+sed -i 's/^title-text:.*/title-text: "AIRUX 0.2.2"/' "$B/config/bootloaders/grub-pc/live-theme/theme.txt"
 sed -i 's/^timeout 0$/timeout 50/' "$B/config/bootloaders/syslinux/syslinux.cfg"
 grep -q "set timeout=5" "$B/config/bootloaders/grub-pc/config.cfg"
 grep -q "timeout 50" "$B/config/bootloaders/syslinux/syslinux.cfg"

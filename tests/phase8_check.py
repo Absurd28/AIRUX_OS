@@ -31,7 +31,7 @@ import qemu_ctl as vm  # noqa: E402
 
 WORK = Path(os.environ.get("AIRUX_WORK", "/srv/airux-work"))
 D = WORK / "build" / "vm"
-ISO = Path(os.environ.get("AIRUX_ISO") or WORK / "build" / "iso" / "airux-0.2.1-amd64.hybrid.iso")
+ISO = Path(os.environ.get("AIRUX_ISO") or WORK / "build" / "iso" / "airux-0.2.2-amd64.hybrid.iso")
 DISK = Path(os.environ.get("AIRUX_DISK") or D / "airux.qcow2")
 _VM_ACCOUNT = REPO / "tests" / "phase8_vm.toml"   # git-ignored; see phase8_vm.example.toml
 ACCOUNT = tomllib.loads((_VM_ACCOUNT if _VM_ACCOUNT.exists() else _VM_ACCOUNT.with_name("phase8_vm.example.toml"))
