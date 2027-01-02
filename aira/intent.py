@@ -19,13 +19,15 @@ from the user's own words (never the model's):
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 from pathlib import Path
 
 from .tools.base import Tool, ToolError, expand
 from .tools.saidtime import conflict, spoken
-from .tools.timeparse import NUMBER_WORDS, WEEKDAYS, parse_when
+from .tools.timeparse import NUMBER_WORDS, WEEKDAYS, moment
+from .when import REPEAT, plain
 
 # ---------------- rule 1: the target must be there ----------------
 
@@ -201,7 +203,7 @@ NO_TOPIC = re.compile(r"\b(?:remind me|(?:set|add|create) (?:me )?(?:a|another) 
 def _looked_up_time(value: str, steps) -> bool:
     """This time stands in something a tool returned in this run ("add the meeting in ~/plan.txt")."""
     try:
-        at = parse_when(value)
+        at = moment(value, dt.datetime.now(), need_time=False).at
     except ValueError:
         return False   # the entity check asks about a time it cannot read
     h12 = at.hour % 12 or 12
@@ -215,10 +217,16 @@ def _looked_up_time(value: str, steps) -> bool:
 def _other_time_question(value: str, command: str) -> str | None:
     """The user gave a time and the call has another one."""
     try:
-        at = parse_when(value)
+        w = moment(value, dt.datetime.now(), need_time=False)   # read exactly as the tool will read it
     except ValueError:
         return None   # the entity check asks about a time it cannot read
-    wrong, meant = conflict(command, at)
+    if w.repeat:
+        if REPEAT.search(plain(command)):
+            return None
+        return ("I was about to repeat it, but you didn't say that it repeats. "
+                "Please tell me again with the day and the time. When should it be?")
+    at = w.at
+    wrong, meant = conflict(command, at, all_day=w.all_day)
     if not wrong:
         return None
     ask = f"Did you mean {spoken(meant)}?" if meant else "Please tell me again with the day and the time. When should it be?"

@@ -3,12 +3,18 @@
 Accepted: "in 5 minutes", "in 2 hours", "in 3 days", "in an hour", "in ten minutes",
 "in half an hour", "18:30", "6pm", "6:15 pm",
 "tomorrow 9am", "tomorrow at 09:00", "today 17:00", "monday 10am", ISO "2026-11-14T18:00",
-"2026-11-14 18:00", "2026-11-14". Anything else raises ValueError (AIRA then asks the user).
+"2026-11-14 18:00", "2026-11-14". Anything else raises ValueError.
+
+`moment` is the reader to use for the time in a tool call: it also reads what small models really write
+("Saturday 2026-12-26 at 18:00", "January 8 at 2:30pm", "11pm tonight"). The tools and the check that the
+time is the user's (intent.py) share it, so a time the tool can save is always one the check has seen.
 """
 from __future__ import annotations
 
 import datetime as dt
 import re
+
+from .. import when
 
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 _REL = re.compile(r"^in\s+(\d+)\s*(minute|min|hour|hr|day|week)s?$")
@@ -26,6 +32,8 @@ def _numbers_to_digits(s: str) -> str:
     if m and m.group(1) in NUMBER_WORDS:
         return f"in {NUMBER_WORDS[m.group(1)]} {m.group(2)}"
     return s
+
+
 _CLOCK = re.compile(r"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$")
 
 
@@ -78,3 +86,39 @@ def parse_when(text: str, now: dt.datetime | None = None) -> dt.datetime:
     if day_word == "" and when <= now:
         when += dt.timedelta(days=1)  # "18:00" when it is already past 18:00 means tomorrow
     return when
+
+
+_SHORT_DAY = re.compile(r"\b(mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\b\.?")
+_SLASHED = re.compile(r"\b(20\d\d)[/.](\d{1,2})[/.](\d{1,2})\b")
+_TEN_TO_TWELVE = re.compile(r"\b(1[0-2]):(\d\d)\b(?!\s*(?:am|pm)\b)")
+# left over after reading, these change the time: "an hour before 5pm", "Monday next week 10am"
+_UNREAD = re.compile(r"\d|\b(?:before|after|until|till|earlier|later|ago|last|yesterday|weeks?|months?|years?|hours?|minutes?|days?"
+                     r"|half|quarter|utc|gmt|[ap]m)\b")
+
+
+def _as_written(text: str) -> str:
+    t = when.plain(text)
+    t = _SHORT_DAY.sub(lambda m: next(d for d in WEEKDAYS if d.startswith(m[1][:3])), t)
+    t = _SLASHED.sub(lambda m: f"{m[1]}-{int(m[2]):02}-{int(m[3]):02}", t)
+    if not when.PART.search(t):   # beside a day, "10:30" is the morning, as in "tomorrow 10:30"
+        t = _TEN_TO_TWELVE.sub(lambda m: f"{m[0]}{'pm' if m[1] == '12' else 'am'}", t)
+    return t
+
+
+def moment(text: str, now: dt.datetime, need_time: bool = True) -> when.When:
+    """The time in a tool call. ValueError when it is unclear, when "at 5" could be morning or evening (that is the
+    user's to say), or when a part of it was not understood: a half-read time is a wrong time."""
+    try:
+        return when.When(parse_when(text, now))
+    except ValueError as exc:
+        t = _as_written(text)
+        w = when.parse(t, now, need_time=need_time)          # Unclear is a ValueError
+        if not w.all_day and not w.repeat and not when.PART.search(t) and any(
+                not mark and 1 <= h <= 12 for h, _, mark in when._clocks(t)):
+            raise exc
+        left = t
+        for rx in (when.REPEAT, when.RELATIVE, when.DATE, when.ISO, when.NAMED, when.CLOCK, when.PART):
+            left = rx.sub(" ", left)
+        if _UNREAD.search(left):
+            raise ValueError(f"only a part of {text!r} is a time I can read") from exc
+        return w

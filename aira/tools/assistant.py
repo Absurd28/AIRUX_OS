@@ -20,7 +20,7 @@ from ..when import Unclear, When, spoken
 from ..when import parse as parse_said
 from .base import I, Registry, Risk, S, Tool, ToolError, exists_path, expand
 from .match import and_, words
-from .timeparse import parse_when
+from .timeparse import moment
 
 
 # "this week", "the weekend" for the agenda; one day is read by aira.when
@@ -28,18 +28,6 @@ WEEK = re.compile(r"\b(?:(next) week|(weekend)|(?:this |the )?week|next (?:few|7
 EVERYTHING = re.compile(r"^\W*(?:everything|all(?: of it)?|it all|my (?:whole )?memory|me)(?: (?:that )?you (?:know|remember)(?: about me)?| about me)?\W*$", re.I)
 SUBJECT = re.compile(r"^(.{3,60}?)\s+(?:is|are|was|were|=)\s+", re.I)
 ALL_OF_THEM = re.compile(r"\b(?:all|every|everything|both)\b", re.I)
-
-
-def moment(text: str, now: dt.datetime, need_time: bool = True) -> When:
-    """A time the model or the user wrote: "in 2 minutes", "tomorrow 9am", and also "every weekday at 8 am" or "12 January at 3 pm".
-    ValueError when it is unclear, also when "at 5" could be morning or evening: that is the user's to say."""
-    try:
-        return When(parse_when(text, now))
-    except ValueError as exc:
-        w = parse_said(text, now, need_time=need_time)          # Unclear is a ValueError
-        if not w.all_day and not w.repeat and any(not mark and 1 <= h <= 12 for h, _, mark in when._clocks(when.plain(text))) and not when.PART.search(when.plain(text)):
-            raise exc
-        return w
 
 
 def make_tools(vault: Vault, key_source: str = "", talk: Talk | None = None) -> list[Tool]:

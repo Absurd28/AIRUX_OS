@@ -175,8 +175,10 @@ def _night(day: dt.date, t: dt.time) -> set[dt.date]:
     return {day, day + dt.timedelta(days=1)} if t.hour < 5 else {day}
 
 
-def conflict(command: str, at: dt.datetime, now: dt.datetime | None = None) -> tuple[bool, dt.datetime | None]:
-    """(the user said another time, the one time they can have meant if there is only one)."""
+def conflict(command: str, at: dt.datetime, now: dt.datetime | None = None,
+             all_day: bool = False) -> tuple[bool, dt.datetime | None]:
+    """(the user said another time, the one time they can have meant if there is only one).
+    all_day: the entry would get a day and no hour."""
     now = (now or dt.datetime.now()).replace(second=0, microsecond=0)
     at = at.replace(second=0, microsecond=0)
     if NOT_JUDGED.search(command):
@@ -194,7 +196,9 @@ def conflict(command: str, at: dt.datetime, now: dt.datetime | None = None) -> t
 
     said_times = {t for c in clocks for t in c.times}
     said_days = {d for day in days for d in day.days}
-    if sure_clocks and at.time() not in said_times:
+    if all_day:
+        wrong = bool(sure_clocks) or at.date() not in said_days
+    elif sure_clocks and at.time() not in said_times:
         wrong = True
     elif sure_days:
         wrong = not any(at.date() in _night(d, at.time()) for d in said_days)
